@@ -23,6 +23,9 @@ export const CONFIG = {
     swarmer: 0xffb020,
     tank: 0x9d5bff,
     shooter: 0x3dff8a,
+    boss: 0xff4d2e,
+    bossShot: 0xff7a1a,
+    hurt: 0xff2040,
     // gemmes d'XP par valeur
     gemSmall: 0x4dffb8,
     gemMedium: 0x4dc4ff,
@@ -153,6 +156,8 @@ export const CONFIG = {
       tank: { hp: 160, speed: 55, radius: 26, contactDamage: 25, score: 40, xp: 6, knockbackTaken: 0.2 },
       /** Tireur : garde ses distances et tire. */
       shooter: { hp: 36, speed: 110, radius: 14, contactDamage: 10, score: 20, xp: 3, knockbackTaken: 0.8 },
+      /** Boss : PV multipliés par boss.hpGrowth à chaque nouveau boss. */
+      boss: { hp: 1800, speed: 62, radius: 54, contactDamage: 30, score: 1000, xp: 0, knockbackTaken: 0.03 },
     },
     swarmer: { weaveAmplitude: 0.9, weaveFrequency: 4 },
     shooter: {
@@ -169,6 +174,51 @@ export const CONFIG = {
     knockbackDamping: 8,
     /** Durée du flash blanc quand un ennemi est touché. */
     hitFlashTime: 0.07,
+  },
+
+  boss: {
+    /** Premier boss, puis un boss toutes les `every` secondes. */
+    firstAt: 180,
+    every: 180,
+    names: ['Sentinelle', 'Hydre', 'Colosse', 'Souverain', 'Néant'],
+    hpGrowth: 1.9,
+    /** Pendant un boss, l'intervalle entre deux groupes d'ennemis est multiplié par ce facteur. */
+    spawnSlowdown: 2.5,
+    /** XP lâchée à sa mort (répartie en plusieurs gemmes). */
+    xp: 90,
+    /** Pause entre deux attaques (raccourcie quand il passe sous 50 % de PV). */
+    pauseBetween: 1.8,
+    enragedPause: 1.0,
+    ring: { shots: 18, shotsPerBoss: 4, speed: 200 },
+    spiral: { duration: 2.4, rate: 12, turnSpeed: 3.2, speed: 230, arms: 2 },
+    dash: { telegraph: 0.9, speed: 640, duration: 0.75 },
+    summon: { count: 8, countPerBoss: 4 },
+    shotDamage: 12,
+  },
+
+  /** Sensations : tremblement, micro-pauses, ralentis, flashs. */
+  juice: {
+    maxShake: 22,
+    shakeDecay: 1.7,
+    /** Facteur appliqué quand « Réduire les tremblements » est activé. */
+    reducedShake: 0.2,
+    /** Facteur appliqué aux flashs quand « Réduire les flashs » est activé. */
+    reducedFlash: 0.15,
+    playerHit: { shake: 0.45, freeze: 0.08, flash: 0.28 },
+    shieldHit: { shake: 0.3, freeze: 0.05 },
+    tankKill: { shake: 0.15, freeze: 0.03 },
+    missileBlast: { shake: 0.06 },
+    bossSpawn: { shake: 0.5 },
+    bossDash: { shake: 0.35 },
+    bossDeath: { shake: 1, freeze: 0.12, flash: 0.7, slowScale: 0.2, slowDuration: 1.8 },
+    playerDeath: { shake: 0.9, flash: 0.5, slowScale: 0.3, slowDuration: 1.2 },
+  },
+
+  audio: {
+    master: 0.7,
+    sfx: 0.8,
+    music: 0.35,
+    bpm: 112,
   },
 
   spawn: {
@@ -216,7 +266,7 @@ export const CONFIG = {
   pools: {
     enemies: 320,
     bullets: 200,
-    enemyShots: 100,
+    enemyShots: 250,
     missiles: 40,
     gems: 300,
     particles: 1500,

@@ -4,6 +4,9 @@ import type { Enemies } from './Enemies';
 
 type Wave = (typeof CONFIG.spawn.waves)[number];
 
+/** Événement notable déclenché par le générateur de vagues. */
+export type SpawnEvent = { type: 'swarm' } | { type: 'boss'; name: string } | null;
+
 /**
  * Fait apparaître les ennemis hors écran selon les phases définies dans la configuration.
  * Toutes les décisions passent par `rng` : avec la même graine, les vagues sont identiques.
@@ -11,6 +14,8 @@ type Wave = (typeof CONFIG.spawn.waves)[number];
 export class Spawner {
   private timer = 0;
   private nextSwarm = 0;
+  private nextBoss = 0;
+  private bossCount = 0;
 
   constructor(private rng: Rng) {}
 
@@ -18,6 +23,8 @@ export class Spawner {
     this.rng = rng;
     this.timer = 0.5;
     this.nextSwarm = CONFIG.spawn.swarmEvent.firstAt;
+    this.nextBoss = CONFIG.boss.firstAt;
+    this.bossCount = 0;
   }
 
   /** Phase en cours à `minutes` minutes de jeu. */
@@ -33,11 +40,25 @@ export class Spawner {
     return 1 + s.hpLinear * minutes + s.hpQuadratic * minutes * minutes;
   }
 
-  /** Renvoie true quand une nuée vient d'être déclenchée (pour l'annoncer). */
-  update(dt: number, elapsed: number, enemies: Enemies, px: number, py: number, spawnRadius: number): boolean {
+  /** Renvoie l'événement notable de cette image (nuée, boss), pour l'annoncer. */
+  update(dt: number, elapsed: number, enemies: Enemies, px: number, py: number, spawnRadius: number): SpawnEvent {
     const minutes = elapsed / 60;
     const hpMult = Spawner.hpMultiplier(minutes);
-    let swarm = false;
+    let event: SpawnEvent = null;
+
+    // Boss toutes les 3 minutes.
+    if (elapsed >= this.nextBoss) {
+      this.nextBoss += CONFIG.boss.every;
+      this.bossCount++;
+      const a = this.rng.next() * Math.PI * 2;
+      const boss = enemies.spawnBoss(
+        this.bossCount,
+        px + Math.cos(a) * spawnRadius,
+        py + Math.sin(a) * spawnRadius,
+        Math.pow(CONFIG.boss.hpGrowth, this.bossCount - 1),
+      );
+      event = { type: 'boss', name: boss.brain!.name };
+    }
 
     // Nuée : un cercle d'essaims qui encercle le joueur.
     if (elapsed >= this.nextSwarm) {
@@ -49,14 +70,14 @@ export class Spawner {
         const a = offset + (i / count) * Math.PI * 2;
         enemies.spawn('swarmer', px + Math.cos(a) * spawnRadius, py + Math.sin(a) * spawnRadius, hpMult);
       }
-      swarm = true;
+      event ??= { type: 'swarm' };
     }
 
     this.timer -= dt;
-    if (this.timer > 0) return swarm;
+    if (this.timer > 0) return event;
 
     const wave = Spawner.waveAt(minutes);
-    this.timer = wave.interval;
+    this.timer = wave.interval * (enemies.boss ? CONFIG.boss.spawnSlowdown : 1);
     const baseAngle = this.rng.next() * Math.PI * 2;
     for (let i = 0; i < wave.group; i++) {
       // Les membres d'un groupe arrivent du même côté, légèrement dispersés.
@@ -65,7 +86,12 @@ export class Spawner {
       const r = spawnRadius + this.rng.next() * 60;
       enemies.spawn(kind, px + Math.cos(a) * r, py + Math.sin(a) * r, hpMult);
     }
-    return swarm;
+    return event;
+  }
+
+  /** Outil de test : avance l'horloge du prochain boss pour qu'il arrive tout de suite. */
+  summonBossNow(elapsed: number): void {
+    this.nextBoss = elapsed;
   }
 
   /** Outil de test : fait apparaître `count` ennemis de types variés autour du joueur. */

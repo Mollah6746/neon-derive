@@ -1,4 +1,5 @@
 import { Container } from 'pixi.js';
+import type { Feedback } from '../core/Feedback';
 import type { Enemy } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
 import type { Beams } from '../systems/Beams';
@@ -14,6 +15,8 @@ export interface CombatContext {
   readonly particles: Particles;
   readonly beams: Beams;
   readonly stats: Stats;
+  /** Sons et sensations. */
+  readonly fx: Feedback;
   /**
    * Inflige des dégâts (le bonus de Puissance est appliqué ici).
    * `angle` et `knockback` : direction et force du recul.

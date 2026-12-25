@@ -16,6 +16,8 @@ async function boot(): Promise<void> {
   document.getElementById('game')!.appendChild(app.canvas);
 
   const game = new Game(app);
+  // Accès pour les tests automatisés (mode développement uniquement).
+  if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
   app.ticker.add((ticker) => game.tick(ticker.deltaMS / 1000));
 }
 

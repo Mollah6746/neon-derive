@@ -29,6 +29,10 @@ export class Hud {
   private readonly loadout: HTMLDivElement;
   private readonly banner: HTMLDivElement;
   private readonly debug: HTMLDivElement;
+  private readonly bossBar: HTMLDivElement;
+  private readonly bossName: HTMLDivElement;
+  private readonly bossFill: HTMLDivElement;
+  private bossKey = '';
   private last = '';
   private bannerTimer = 0;
 
@@ -43,6 +47,10 @@ export class Hud {
         <div class="hud-level">Niv. 1</div>
       </div>
       <div class="hud-time">0:00</div>
+      <div class="boss-bar hidden">
+        <div class="boss-name"></div>
+        <div class="boss-track"><div class="boss-fill"></div></div>
+      </div>
       <div class="hud-score">0</div>
       <div class="hud-loadout"></div>
       <div class="hud-banner hidden"></div>
@@ -58,6 +66,20 @@ export class Hud {
     this.loadout = q('.hud-loadout');
     this.banner = q('.hud-banner');
     this.debug = q('.hud-debug');
+    this.bossBar = q('.boss-bar');
+    this.bossName = q('.boss-name');
+    this.bossFill = q('.boss-fill');
+  }
+
+  /** Barre de vie du boss (null = pas de boss). */
+  setBoss(name: string | null, ratio = 0): void {
+    const key = name === null ? '' : `${name}|${Math.ceil(ratio * 200)}`;
+    if (key === this.bossKey) return;
+    this.bossKey = key;
+    this.bossBar.classList.toggle('hidden', name === null);
+    if (name === null) return;
+    this.bossName.textContent = name;
+    this.bossFill.style.width = `${Math.max(0, ratio) * 100}%`;
   }
 
   show(visible: boolean): void {

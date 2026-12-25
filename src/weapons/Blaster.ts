@@ -37,6 +37,7 @@ export class Blaster extends Weapon {
       if (target) {
         this.cooldown = 1 / (atLevel(cfg.fireRate, this.level) * ctx.stats.fireRateMult);
         const base = Math.atan2(target.y - player.y, target.x - player.x);
+        ctx.fx.sfx('shoot');
         const n = atLevel(cfg.projectiles, this.level);
         for (let i = 0; i < n; i++) {
           const angle = base + (i - (n - 1) / 2) * cfg.spread;

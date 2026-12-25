@@ -4,6 +4,16 @@ import { Pool, swapRemove } from '../core/Pool';
 import type { Player } from '../entities/Player';
 import { textures } from '../gfx/textures';
 
+export interface ShotStyle {
+  speed: number;
+  damage: number;
+  color: number;
+  radius: number;
+  /** Qui a tiré (pour la cause de la défaite). */
+  cause: 'shot' | 'boss';
+  bossName?: string;
+}
+
 class Shot {
   readonly sprite = new Sprite(textures().dot);
   readonly core = new Sprite(textures().dot);
@@ -12,16 +22,22 @@ class Shot {
   vx = 0;
   vy = 0;
   life = 0;
+  radius = 0;
+  kind: ShotStyle | null = null;
 
   constructor(layer: Container) {
-    const size = CONFIG.enemies.shooter.shotRadius * 5;
     for (const s of [this.sprite, this.core]) {
       s.anchor.set(0.5);
       s.blendMode = 'add';
       s.visible = false;
       layer.addChild(s);
     }
-    this.sprite.tint = CONFIG.colors.enemyShot;
+  }
+
+  style(color: number, radius: number): void {
+    const size = radius * 5;
+    this.radius = radius;
+    this.sprite.tint = color;
     this.sprite.scale.set(size / this.sprite.texture.width);
     this.core.scale.set((size * 0.35) / this.core.texture.width);
   }
@@ -31,7 +47,7 @@ class Shot {
   }
 }
 
-/** Projectiles tirés par les ennemis « tireurs ». */
+/** Projectiles ennemis (tireurs et boss). */
 export class EnemyShots {
   readonly layer = new Container();
   private readonly active: Shot[] = [];
@@ -41,21 +57,21 @@ export class EnemyShots {
     this.pool = new Pool(() => new Shot(this.layer), CONFIG.pools.enemyShots);
   }
 
-  fire(x: number, y: number, angle: number): void {
-    const cfg = CONFIG.enemies.shooter;
+  fire(x: number, y: number, angle: number, style: ShotStyle): void {
     const s = this.pool.acquire();
     s.x = x;
     s.y = y;
-    s.vx = Math.cos(angle) * cfg.shotSpeed;
-    s.vy = Math.sin(angle) * cfg.shotSpeed;
-    s.life = cfg.shotLifetime;
+    s.vx = Math.cos(angle) * style.speed;
+    s.vy = Math.sin(angle) * style.speed;
+    s.life = CONFIG.enemies.shooter.shotLifetime;
+    s.kind = style;
+    s.style(style.color, style.radius);
     s.show(true);
     this.active.push(s);
   }
 
   /** Déplace les tirs ; `onHit` est appelé quand un tir touche le joueur. */
-  update(dt: number, player: Player | null, onHit: () => void): void {
-    const r = CONFIG.enemies.shooter.shotRadius + (player?.radius ?? 0);
+  update(dt: number, player: Player | null, onHit: (style: ShotStyle) => void): void {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const s = this.active[i];
       s.life -= dt;
@@ -63,8 +79,9 @@ export class EnemyShots {
       s.y += s.vy * dt;
       s.sprite.position.set(s.x, s.y);
       s.core.position.set(s.x, s.y);
+      const r = s.radius + (player?.radius ?? 0);
       const hit = player !== null && (s.x - player.x) ** 2 + (s.y - player.y) ** 2 < r * r;
-      if (hit) onHit();
+      if (hit) onHit(s.kind!);
       if (hit || s.life <= 0) {
         s.show(false);
         this.pool.release(s);

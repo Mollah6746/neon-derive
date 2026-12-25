@@ -52,6 +52,7 @@ export class Missiles extends Weapon {
     this.cooldown -= dt;
     if (player.alive && this.cooldown <= 0 && enemies.count > 0) {
       this.cooldown = atLevel(cfg.cooldown, this.level) / ctx.stats.fireRateMult;
+      ctx.fx.sfx('missile');
       const n = atLevel(cfg.count, this.level);
       for (let i = 0; i < n; i++) {
         // Lancés en éventail vers l'arrière, puis ils virent vers leur cible.
@@ -113,6 +114,8 @@ export class Missiles extends Weapon {
     const radius = atLevel(cfg.radius, this.level);
     const damage = atLevel(cfg.damage, this.level);
     explode(ctx.particles, m.x, m.y, CONFIG.colors.missile, radius / 90);
+    ctx.fx.sfx('boom');
+    ctx.fx.shake(CONFIG.juice.missileBlast.shake);
     for (const e of ctx.enemies.query(m.x, m.y, radius, this.near)) {
       ctx.damageEnemy(e, damage, 'missiles', Math.atan2(e.y - m.y, e.x - m.x), 220);
     }

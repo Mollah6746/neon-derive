@@ -1,3 +1,4 @@
+import type { Settings } from '../core/Settings';
 import { CATALOG, describe, type OfferId } from '../upgrades/catalog';
 import { cssColor, icon } from './dom';
 import { formatTime } from './Hud';
@@ -7,8 +8,17 @@ export interface RunResult {
   time: number;
   kills: number;
   level: number;
+  bosses: number;
   cause: string;
 }
+
+const SETTING_LABELS: [keyof Settings, string, boolean][] = [
+  // [réglage, libellé, coché quand le réglage vaut false ?]
+  ['muted', 'Son', true],
+  ['music', 'Musique', false],
+  ['reduceFlashes', 'Réduire les flashs', false],
+  ['reduceShake', 'Réduire les tremblements', false],
+];
 
 export interface Offer {
   id: OfferId;
@@ -22,7 +32,11 @@ export class Screens {
   /** Action du choix n°1, 2, 3 au clavier pendant l'écran de niveau. */
   private choices: (() => void)[] = [];
 
-  constructor(parent: HTMLElement) {
+  constructor(
+    parent: HTMLElement,
+    private readonly settings: Settings,
+    private readonly onSettingChange: (key: keyof Settings, value: boolean) => void,
+  ) {
     this.root = document.createElement('div');
     this.root.className = 'screen hidden';
     parent.appendChild(this.root);
@@ -38,6 +52,34 @@ export class Screens {
   private show(html: string, extraClass = ''): void {
     this.root.className = `screen ${extraClass}`;
     this.root.innerHTML = html;
+    this.bindSettings();
+  }
+
+  /** Interrupteurs de réglages (son, musique, accessibilité). */
+  private settingsHtml(): string {
+    const items = SETTING_LABELS.map(([key, label, inverted]) => {
+      const on = inverted ? !this.settings[key] : this.settings[key];
+      return `<label class="toggle"><input type="checkbox" data-setting="${key}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+    }).join('');
+    return `<div class="settings">${items}</div>`;
+  }
+
+  private bindSettings(): void {
+    this.root.querySelectorAll<HTMLInputElement>('[data-setting]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const key = input.dataset.setting as keyof Settings;
+        const inverted = SETTING_LABELS.find(([k]) => k === key)![2];
+        this.onSettingChange(key, inverted ? !input.checked : input.checked);
+      });
+    });
+  }
+
+  /** Met à jour les cases si un réglage change ailleurs (touche M, bouton muet). */
+  refreshSettings(): void {
+    for (const [key, , inverted] of SETTING_LABELS) {
+      const input = this.root.querySelector<HTMLInputElement>(`[data-setting="${key}"]`);
+      if (input) input.checked = inverted ? !this.settings[key] : this.settings[key];
+    }
   }
 
   title(onPlay: () => void): void {
@@ -48,8 +90,9 @@ export class Screens {
       <div class="help">
         <div><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches : se déplacer</div>
         <div>Le tir est automatique. Ramassez l'XP pour choisir des améliorations.</div>
-        <div><kbd>Échap</kbd> : pause</div>
-      </div>`);
+        <div><kbd>Échap</kbd> : pause · <kbd>M</kbd> : couper le son</div>
+      </div>
+      ${this.settingsHtml()}`);
     this.bind('play', onPlay);
   }
 
@@ -57,7 +100,8 @@ export class Screens {
     this.show(`
       <h2 class="heading">Pause</h2>
       <button class="btn" data-action="resume">Reprendre</button>
-      <p class="hint">Échap pour reprendre</p>`);
+      <p class="hint">Échap pour reprendre</p>
+      ${this.settingsHtml()}`);
     this.bind('resume', onResume);
   }
 
@@ -108,6 +152,7 @@ export class Screens {
         <div><span>Survie</span><strong>${formatTime(r.time)}</strong></div>
         <div><span>Niveau atteint</span><strong>${r.level}</strong></div>
         <div><span>Ennemis détruits</span><strong>${r.kills}</strong></div>
+        <div><span>Boss vaincus</span><strong>${r.bosses}</strong></div>
         <div><span>Détruit par</span><strong>${r.cause}</strong></div>
       </div>
       <button class="btn" data-action="replay">Rejouer</button>

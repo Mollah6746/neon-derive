@@ -102,6 +102,16 @@ const ENEMY_SHAPES: Record<EnemyKind, (r: number) => { outer: Path2D; inner: Pat
     ]);
     return { outer: circle(r), inner };
   },
+  boss: (r) => {
+    // Étoile à 8 branches autour d'un noyau hexagonal.
+    const pts: [number, number][] = [];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const rr = i % 2 === 0 ? r : r * 0.72;
+      pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+    }
+    return { outer: polygon(pts), inner: regular(6, r * 0.42) };
+  },
 };
 
 /** Texture d'un ennemi. `flash` = version toute blanche quand il est touché. */
@@ -114,7 +124,7 @@ function enemyTexture(kind: EnemyKind, flash: boolean): Texture {
     const { outer, inner } = ENEMY_SHAPES[kind](r);
     ctx.fillStyle = css(color, flash ? 0.8 : 0.15);
     ctx.fill(outer);
-    neonStroke(ctx, outer, color, kind === 'tank' ? 3.2 : 2.6, 10);
+    neonStroke(ctx, outer, color, kind === 'boss' ? 4 : kind === 'tank' ? 3.2 : 2.6, kind === 'boss' ? 16 : 10);
     neonStroke(ctx, inner, color, 2, 6);
   });
 }

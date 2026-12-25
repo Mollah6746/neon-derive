@@ -4,10 +4,11 @@ import { Pool, swapRemove } from '../core/Pool';
 import { SpatialGrid } from '../core/SpatialGrid';
 import { Enemy } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
+import { BossBrain, type BossEvents } from './BossBrain';
 
 const CELL = 64;
 
-export interface EnemyEvents {
+export interface EnemyEvents extends BossEvents {
   /** Un ennemi touche le joueur. */
   onContact(e: Enemy): void;
   /** Un tireur fait feu dans la direction `angle`. */
@@ -25,6 +26,8 @@ export class Enemies {
   private readonly near: Enemy[] = [];
   /** Ennemis détruits pendant l'image, retirés de la liste à un moment sûr. */
   private readonly dead: Enemy[] = [];
+  /** Boss en vie, s'il y en a un. */
+  boss: Enemy | null = null;
 
   constructor() {
     this.pool = new Pool(() => new Enemy(this.layer), CONFIG.pools.enemies);
@@ -42,8 +45,19 @@ export class Enemies {
     return e;
   }
 
+  /** Fait apparaître le boss n° `index` (ignore la limite d'ennemis). */
+  spawnBoss(index: number, x: number, y: number, hpMult: number): Enemy {
+    const e = this.pool.acquire();
+    e.init('boss', x, y, hpMult);
+    e.brain = new BossBrain(index);
+    this.active.push(e);
+    this.boss = e;
+    return e;
+  }
+
   /** Marque un ennemi détruit ; il sera retiré par `flush()`. */
   remove(e: Enemy): void {
+    if (e === this.boss) this.boss = null;
     e.hp = 0;
     e.hide();
     this.dead.push(e);
@@ -69,6 +83,7 @@ export class Enemies {
     }
     this.active.length = 0;
     this.grid.clear();
+    this.boss = null;
   }
 
   /** Ennemis vivants proches du point (x, y), via la grille. */
@@ -149,7 +164,7 @@ export class Enemies {
         }
         const ux = dx / d;
         const uy = dy / d;
-        [mx, my] = this.steer(e, ux, uy, d, dt);
+        [mx, my] = e.brain ? e.brain.update(dt, e, ux, uy, events) : this.steer(e, ux, uy, d, dt);
         if (e.kind === 'shooter') this.updateShooter(e, ux, uy, d, dt, events);
         if (d < e.radius + target.radius) events.onContact(e);
       }

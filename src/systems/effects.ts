@@ -2,9 +2,12 @@ import { CONFIG } from '../config';
 import { rand } from '../core/math';
 import type { Particles } from './Particles';
 
+/** Intensité des flashs blancs (réduite par l'option « Réduire les flashs »). */
+export const fxOptions = { flash: 1 };
+
 /** Explosion néon : flash, onde de choc, étincelles et braises. `scale` agrandit le tout. */
 export function explode(p: Particles, x: number, y: number, color: number, scale = 1): void {
-  p.emit({ kind: 'dot', x, y, life: 0.14, size: 90 * scale, endSize: 30 * scale, color: 0xffffff, alpha: 0.9 });
+  p.emit({ kind: 'dot', x, y, life: 0.14, size: 90 * scale, endSize: 30 * scale, color: 0xffffff, alpha: 0.9 * fxOptions.flash });
   p.emit({ kind: 'ring', x, y, life: 0.35, size: 16 * scale, endSize: 120 * scale, color });
 
   const n = Math.round(CONFIG.fx.explosionSparks * scale);

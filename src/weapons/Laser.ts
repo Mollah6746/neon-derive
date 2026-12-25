@@ -29,6 +29,8 @@ export class Laser extends Weapon {
     const damage = atLevel(cfg.damage, this.level);
     const beams = atLevel(cfg.beams, this.level);
     const base = Math.atan2(target.y - player.y, target.x - player.x);
+    ctx.fx.sfx('laser');
+    ctx.fx.shake(0.05);
 
     for (let k = 0; k < beams; k++) {
       const angle = base + (k * Math.PI * 2) / beams;

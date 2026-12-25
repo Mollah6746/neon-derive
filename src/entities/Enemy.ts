@@ -1,6 +1,7 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { CONFIG, type EnemyKind } from '../config';
 import { textures } from '../gfx/textures';
+import type { BossBrain } from '../systems/BossBrain';
 
 export class Enemy {
   readonly sprite = new Sprite();
@@ -28,6 +29,8 @@ export class Enemy {
   phase = 0;
   /** Compte à rebours avant le prochain tir (tireur). */
   fireTimer = 0;
+  /** Comportement spécial (boss uniquement). */
+  brain: BossBrain | null = null;
   private normalTex: Texture = Texture.EMPTY;
   private flashTex: Texture = Texture.EMPTY;
 
@@ -58,9 +61,10 @@ export class Enemy {
     this.knockbackTaken = stats.knockbackTaken;
     this.color = CONFIG.colors[kind];
     this.flash = 0;
+    this.brain = null;
     this.phase = Math.random() * Math.PI * 2;
     this.fireTimer = CONFIG.enemies.shooter.fireInterval * (0.5 + Math.random());
-    this.spin = kind === 'tank' ? 0.6 : (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 1.5);
+    this.spin = kind === 'boss' ? 0.5 : kind === 'tank' ? 0.6 : (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 1.5);
     this.normalTex = tex.normal;
     this.flashTex = tex.flash;
     this.sprite.texture = this.normalTex;
@@ -72,15 +76,27 @@ export class Enemy {
   /** Mise à jour de l'affichage (position, rotation, flash d'impact). */
   sync(dt: number, faceX: number, faceY: number): void {
     const sp = this.sprite;
-    sp.position.set(this.x, this.y);
+    // `flash` continue de décroître sous 0 : sert de délai avant le prochain flash (boss).
+    this.flash -= dt;
+    const flashing = this.flash > 0;
+    sp.texture = flashing ? this.flashTex : this.normalTex;
+    if (this.brain?.aiming) {
+      // Le boss vibre et gonfle avant de charger.
+      sp.position.set(this.x + (Math.random() - 0.5) * 6, this.y + (Math.random() - 0.5) * 6);
+      sp.scale.set(1.08 + Math.random() * 0.04);
+    } else {
+      sp.position.set(this.x, this.y);
+      sp.scale.set(flashing ? (this.kind === 'boss' ? 1.03 : 1.15) : 1);
+    }
     if (this.kind === 'swarmer') sp.rotation = Math.atan2(this.vy, this.vx);
     else if (this.kind === 'shooter') sp.rotation = Math.atan2(faceY - this.y, faceX - this.x);
-    else sp.rotation += this.spin * dt;
-    if (this.flash > 0) {
-      this.flash -= dt;
-      sp.texture = this.flash > 0 ? this.flashTex : this.normalTex;
-      sp.scale.set(this.flash > 0 ? 1.15 : 1);
-    }
+    else sp.rotation += this.spin * dt * (this.brain?.dashing ? 8 : 1);
+  }
+
+  /** Déclenche le flash d'impact (le boss ne clignote pas plus de ~8 fois par seconde). */
+  hitFlash(): void {
+    if (this.kind !== 'boss') this.flash = CONFIG.enemies.hitFlashTime;
+    else if (this.flash < -0.08) this.flash = 0.045;
   }
 
   hide(): void {

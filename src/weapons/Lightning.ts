@@ -42,5 +42,6 @@ export class Lightning extends Weapon {
       current = enemies.nearest(x, y, cfg.chainRange, this.struck);
     }
     ctx.beams.lightning(points, CONFIG.colors.lightning, 3, 0.22);
+    ctx.fx.sfx('zap');
   }
 }
