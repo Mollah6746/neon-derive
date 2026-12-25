@@ -214,6 +214,22 @@ export const CONFIG = {
     playerDeath: { shake: 0.9, flash: 0.5, slowScale: 0.3, slowDuration: 1.2 },
   },
 
+  /** Mode Nouvel An : les ennemis explosent en feux d'artifice. */
+  newYear: {
+    palette: [0xffd34d, 0xff4d4d, 0x4dff88, 0x4db8ff, 0xff66e0, 0xffffff, 0xb07bff],
+    /** Étincelles d'un bouquet (× taille de l'ennemi). */
+    burstSparks: 34,
+    gravity: 140,
+    /** Fusées décoratives tirées au loin : délai entre deux (secondes). */
+    ambientEvery: [0.6, 1.6],
+    ambientAlpha: 0.75,
+    /** Bouquet final à la mort du boss. */
+    finale: { bursts: 14, duration: 2.6 },
+    /** Activé automatiquement entre ces dates (mois de 1 à 12, jour). */
+    autoFrom: { month: 12, day: 31 },
+    autoTo: { month: 1, day: 1 },
+  },
+
   audio: {
     master: 0.7,
     sfx: 0.8,

@@ -19,7 +19,9 @@ export type SfxName =
   | 'bossShot'
   | 'dash'
   | 'bossDeath'
-  | 'death';
+  | 'death'
+  | 'launch'
+  | 'firework';
 
 /** Délai minimal entre deux lectures d'un même son (évite la bouillie sonore). */
 const MIN_INTERVAL: Partial<Record<SfxName, number>> = {
@@ -32,6 +34,8 @@ const MIN_INTERVAL: Partial<Record<SfxName, number>> = {
   laser: 0.08,
   missile: 0.1,
   bossShot: 0.06,
+  launch: 0.12,
+  firework: 0.09,
 };
 const MAX_VOICES = 28;
 
@@ -172,6 +176,19 @@ export class Sfx {
         this.tone('sawtooth', 420, 40, 1.6, 0.1);
         [784, 988, 1175, 1568].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.07, 0.9 + i * 0.09));
         break;
+      case 'launch':
+        // Sifflet de fusée qui monte.
+        this.tone('sine', v(700), 2400, 0.45, 0.035, 0, 0.05);
+        this.noise(0.4, 0.04, 'bandpass', 1500, 5000, 4);
+        break;
+      case 'firework': {
+        // Détonation sourde puis crépitement.
+        this.noise(0.35, 0.16, 'lowpass', 1800, 120);
+        this.tone('sine', v(150), 45, 0.3, 0.12);
+        const n = 4 + Math.floor(Math.random() * 4);
+        for (let i = 0; i < n; i++) this.noise(0.03, 0.05, 'highpass', 4000 + Math.random() * 3000, 3000, 1, 0.12 + Math.random() * 0.5);
+        break;
+      }
       case 'death':
         this.noise(1.0, 0.4, 'lowpass', 2500, 50);
         this.tone('sawtooth', 320, 30, 1.2, 0.15);

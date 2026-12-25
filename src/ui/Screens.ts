@@ -1,4 +1,4 @@
-import type { Settings } from '../core/Settings';
+import { settingOn, type Settings } from '../core/Settings';
 import { CATALOG, describe, type OfferId } from '../upgrades/catalog';
 import { cssColor, icon } from './dom';
 import { bindTooltip } from './charts';
@@ -52,6 +52,11 @@ export interface StatsActions {
   onClear(): void;
 }
 
+/** « Bonne année 2027 ! » : l'année qui commence (la suivante si l'on est en décembre). */
+export function newYearGreeting(d = new Date()): string {
+  return `Bonne année ${d.getFullYear() + (d.getMonth() === 11 ? 1 : 0)} !`;
+}
+
 const fmt = (n: number): string => Math.floor(n).toLocaleString('fr-FR');
 
 const SETTING_LABELS: [keyof Settings, string, boolean][] = [
@@ -60,6 +65,7 @@ const SETTING_LABELS: [keyof Settings, string, boolean][] = [
   ['music', 'Musique', false],
   ['reduceFlashes', 'Réduire les flashs', false],
   ['reduceShake', 'Réduire les tremblements', false],
+  ['newYear', 'Mode Nouvel An', false],
 ];
 
 export interface Offer {
@@ -100,7 +106,7 @@ export class Screens {
   /** Interrupteurs de réglages (son, musique, accessibilité). */
   private settingsHtml(): string {
     const items = SETTING_LABELS.map(([key, label, inverted]) => {
-      const on = inverted ? !this.settings[key] : this.settings[key];
+      const on = settingOn(this.settings, key) !== inverted;
       return `<label class="toggle"><input type="checkbox" data-setting="${key}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
     }).join('');
     return `<div class="settings">${items}</div>`;
@@ -120,8 +126,9 @@ export class Screens {
   refreshSettings(): void {
     for (const [key, , inverted] of SETTING_LABELS) {
       const input = this.root.querySelector<HTMLInputElement>(`[data-setting="${key}"]`);
-      if (input) input.checked = inverted ? !this.settings[key] : this.settings[key];
+      if (input) input.checked = settingOn(this.settings, key) !== inverted;
     }
+    this.root.querySelector('.festive')?.classList.toggle('hidden', !settingOn(this.settings, 'newYear'));
   }
 
   title(info: TitleInfo, actions: TitleActions): void {
@@ -136,6 +143,7 @@ export class Screens {
     this.show(`
       <h1 class="title">NÉON <span>DÉRIVE</span></h1>
       <p class="subtitle">Survivez à la nuée.</p>
+      <p class="festive ${settingOn(this.settings, 'newYear') ? '' : 'hidden'}">${newYearGreeting()} Les ennemis éclatent en feux d'artifice.</p>
       ${incoming}
       <div class="menu">
         <button class="btn ${info.incoming ? 'secondary' : ''}" data-action="daily">

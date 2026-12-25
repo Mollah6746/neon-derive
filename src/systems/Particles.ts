@@ -20,6 +20,10 @@ export interface ParticleSpec {
   /** Freinage (0 = aucun). */
   drag?: number;
   alpha?: number;
+  /** Accélération vers le bas (px/s²), pour les retombées des feux d'artifice. */
+  gravity?: number;
+  /** Scintille (paillettes). */
+  flicker?: boolean;
 }
 
 class Particle {
@@ -35,6 +39,8 @@ class Particle {
   size1 = 0;
   drag = 0;
   alpha0 = 1;
+  gravity = 0;
+  flicker = false;
 
   constructor(layer: Container) {
     this.sprite.anchor.set(0.5);
@@ -74,6 +80,8 @@ export class Particles {
     p.size1 = s.endSize ?? 0;
     p.drag = s.drag ?? 0;
     p.alpha0 = s.alpha ?? 1;
+    p.gravity = s.gravity ?? 0;
+    p.flicker = s.flicker ?? false;
     p.sprite.texture = this.tex[s.kind];
     p.sprite.tint = s.color;
     p.sprite.visible = true;
@@ -96,6 +104,7 @@ export class Particles {
         p.vx *= f;
         p.vy *= f;
       }
+      p.vy += p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       this.apply(p);
@@ -107,7 +116,7 @@ export class Particles {
     const size = p.size1 + (p.size0 - p.size1) * t;
     const sp = p.sprite;
     sp.position.set(p.x, p.y);
-    sp.alpha = p.alpha0 * (p.kind === 'ring' ? t : Math.min(1, t * 1.5));
+    sp.alpha = p.alpha0 * (p.kind === 'ring' ? t : Math.min(1, t * 1.5)) * (p.flicker && Math.random() < 0.45 ? 0.2 : 1);
     const base = size / sp.texture.width;
     if (p.kind === 'spark') {
       // L'étincelle s'étire dans le sens de sa vitesse.

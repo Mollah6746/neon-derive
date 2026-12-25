@@ -24,11 +24,11 @@ import { copyText } from '../ui/clipboard';
 import { icon } from '../ui/dom';
 import { formatTime, Hud } from '../ui/Hud';
 import { deathCauseLabel } from '../ui/labels';
-import { Screens } from '../ui/Screens';
+import { newYearGreeting, Screens } from '../ui/Screens';
 import type { Feedback } from './Feedback';
 import { Input } from './Input';
 import { Juice } from './Juice';
-import { loadSettings, saveSettings, type Settings } from './Settings';
+import { loadSettings, saveSettings, settingOn, type Settings } from './Settings';
 import { World } from './World';
 
 type State = 'title' | 'playing' | 'paused' | 'levelup' | 'dying' | 'gameover' | 'stats';
@@ -149,6 +149,10 @@ export class Game {
     this.audio.setMuted(s.muted);
     this.music.setPlaying(s.music);
     fxOptions.flash = s.reduceFlashes ? CONFIG.juice.reducedFlash * 2 : 1;
+    // Le mode Nouvel An s'applique tout de suite, même en pleine partie.
+    this.world.newYear = settingOn(s, 'newYear');
+    document.body.classList.toggle('new-year', this.world.newYear);
+    this.hud.setMode(this.modeText());
     this.muteBtn.innerHTML = icon(s.muted ? ICON_MUTED : ICON_SOUND);
     this.muteBtn.classList.toggle('off', s.muted);
     this.muteBtn.title = s.muted ? 'Activer le son (M)' : 'Couper le son (M)';
@@ -186,16 +190,21 @@ export class Game {
     this.world.reset(seedOf(mode));
     this.juice.reset();
     this.refreshLoadout();
-    this.hud.setMode(modeLabel(mode));
+    this.hud.setMode(this.modeText());
     this.state = 'playing';
     this.screens.hide();
     this.hud.show(true);
+    if (this.world.newYear) this.hud.announce(newYearGreeting(), 3);
   }
 
   /** Rejouer : même défi (du jour ou reçu par lien), sinon nouvelle partie libre. */
   private replay(): void {
     const keep = this.mode.kind === 'defi' || (this.incoming && sameMode(this.incoming.mode, this.mode));
     this.start(keep ? this.mode : randomFreeMode());
+  }
+
+  private modeText(): string {
+    return modeLabel(this.mode) + (this.world.newYear ? ' · Nouvel An' : '');
   }
 
   private quitToMenu(): void {
@@ -341,6 +350,9 @@ export class Game {
 
     if (dt > 0 && (this.state === 'playing' || this.state === 'dying' || this.state === 'gameover')) {
       w.update(dt, width, height);
+    } else if (this.state === 'title' || this.state === 'stats' || this.state === 'levelup') {
+      // Les effets visuels continuent derrière les menus (feux d'artifice, bouquet final).
+      w.updateDecor(Math.min(realDt, CONFIG.maxDelta), width, height, this.state !== 'levelup');
     }
     if (this.state === 'playing' && w.pendingLevelUps > 0) this.showLevelUp();
     if (this.state === 'dying') {

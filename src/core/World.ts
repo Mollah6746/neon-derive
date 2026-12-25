@@ -7,6 +7,7 @@ import type { BossAction } from '../systems/BossBrain';
 import { explode } from '../systems/effects';
 import { Enemies, type EnemyEvents } from '../systems/Enemies';
 import { EnemyShots, type ShotStyle } from '../systems/EnemyShots';
+import { Fireworks } from '../systems/Fireworks';
 import { Gems } from '../systems/Gems';
 import { Particles } from '../systems/Particles';
 import { Spawner, type SpawnEvent } from '../systems/Spawner';
@@ -65,6 +66,11 @@ export class World implements CombatContext, EnemyEvents {
   readonly shots = new EnemyShots();
   readonly gems = new Gems();
   readonly particles = new Particles();
+  /** Ciel du mode Nouvel An, derrière les ennemis. */
+  readonly sky = new Particles();
+  readonly fireworks: Fireworks;
+  /** Mode Nouvel An : purement visuel, ne change rien aux vagues ni aux scores. */
+  newYear = false;
   readonly beams = new Beams();
   readonly loadout = new Loadout();
   readonly weapons: Record<WeaponId, Weapon>;
@@ -102,10 +108,12 @@ export class World implements CombatContext, EnemyEvents {
       shield: this.shield,
       lightning: new Lightning(),
     };
+    this.fireworks = new Fireworks(this.particles, this.sky, fx);
     const playerLayer = new Container();
     this.player = new Player(playerLayer);
     // Ordre d'affichage, du fond vers le premier plan.
     this.view.addChild(
+      this.sky.layer,
       this.gems.layer,
       this.enemies.layer,
       ...WEAPON_IDS.map((id) => this.weapons[id].layer),
@@ -137,6 +145,8 @@ export class World implements CombatContext, EnemyEvents {
     this.shots.clear();
     this.gems.clear();
     this.particles.clear();
+    this.sky.clear();
+    this.fireworks.clear();
     this.beams.clear();
     for (const id of WEAPON_IDS) this.weapons[id].reset();
     this.spawner.reset(seed);
@@ -175,6 +185,13 @@ export class World implements CombatContext, EnemyEvents {
     this.shots.update(dt, p.alive ? p : null, (s) => this.hurtPlayer(s.damage, s.cause, s.bossName));
     this.gems.update(dt, p, this.stats.magnetRadius, (v) => this.collectXp(v));
     this.beams.update(dt);
+    this.updateDecor(dt, screenW, screenH);
+  }
+
+  /** Effets purement visuels ; tourne aussi derrière l'écran titre. */
+  updateDecor(dt: number, screenW: number, screenH: number, menu = false): void {
+    this.fireworks.update(dt, this.player.x, this.player.y, screenW, screenH, this.newYear, menu);
+    this.sky.update(dt);
     this.particles.update(dt);
   }
 
@@ -264,6 +281,13 @@ export class World implements CombatContext, EnemyEvents {
     this.run.killsByKind[e.kind] = (this.run.killsByKind[e.kind] ?? 0) + 1;
     if (e.kind === 'boss') {
       this.killBoss(e);
+    } else if (this.newYear) {
+      // Mode Nouvel An : chaque ennemi éclate en feu d'artifice.
+      this.fireworks.enemy(e.x, e.y, e.radius);
+      if (e.kind === 'tank') {
+        this.fx.shake(CONFIG.juice.tankKill.shake);
+        this.fx.freeze(CONFIG.juice.tankKill.freeze);
+      }
     } else if (e.kind === 'tank') {
       explode(this.particles, e.x, e.y, e.color, e.radius / 15);
       this.fx.sfx('boom');
@@ -290,6 +314,7 @@ export class World implements CombatContext, EnemyEvents {
     const gems = 12;
     for (let i = 0; i < gems; i++) this.gems.drop(e.x, e.y, CONFIG.boss.xp / gems);
     this.gems.magnetizeAll();
+    if (this.newYear) this.fireworks.finale(e.x, e.y);
     this.enemies.shockwave(e.x, e.y, 900);
     this.shots.clear();
     this.run.bossesDefeated++;
