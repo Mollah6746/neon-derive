@@ -37,10 +37,14 @@ export class Loadout {
     this.stats = Loadout.computeStats(this.levels);
   }
 
-  /** Tire `count` choix distincts parmi les améliorations pas encore au maximum. */
+  /**
+   * Tire `count` choix distincts parmi les améliorations pas encore au maximum.
+   * On mélange toujours la liste complète, puis on écarte ce qui est au maximum :
+   * avec le même générateur, les choix proposés ne dépendent pas des choix précédents.
+   */
   offers(rng: Rng, count: number = CONFIG.upgradeChoices): OfferId[] {
-    const pool: UpgradeId[] = [...WEAPON_IDS, ...PASSIVE_IDS].filter((id) => this.level(id) < CONFIG.maxUpgradeLevel);
-    const picks: OfferId[] = rng.shuffle(pool).slice(0, count);
+    const all: UpgradeId[] = rng.shuffle([...WEAPON_IDS, ...PASSIVE_IDS]);
+    const picks: OfferId[] = all.filter((id) => this.level(id) < CONFIG.maxUpgradeLevel).slice(0, count);
     // Presque tout est au maximum : on complète avec soin et prime.
     for (const f of ['heal', 'bonus'] as const) if (picks.length < count) picks.push(f);
     return picks;

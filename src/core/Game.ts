@@ -3,11 +3,26 @@ import { AudioEngine } from '../audio/AudioEngine';
 import { Music } from '../audio/Music';
 import { Sfx } from '../audio/sfx';
 import { CONFIG } from '../config';
+import {
+  formatDate,
+  modeLabel,
+  randomFreeMode,
+  readIncoming,
+  sameMode,
+  seedOf,
+  shareUrl,
+  todayKey,
+  type IncomingChallenge,
+  type RunMode,
+} from '../data/challenge';
+import { download, recordsToCsv } from '../data/csv';
+import { recordKey, Records, type RunRecord } from '../data/Records';
 import { Background } from '../gfx/Background';
 import { fxOptions } from '../systems/effects';
-import type { OfferId, UpgradeId } from '../upgrades/catalog';
+import { WEAPON_IDS, type OfferId, type UpgradeId, type WeaponId } from '../upgrades/catalog';
+import { copyText } from '../ui/clipboard';
 import { icon } from '../ui/dom';
-import { Hud } from '../ui/Hud';
+import { formatTime, Hud } from '../ui/Hud';
 import { deathCauseLabel } from '../ui/labels';
 import { Screens } from '../ui/Screens';
 import type { Feedback } from './Feedback';
@@ -16,7 +31,7 @@ import { Juice } from './Juice';
 import { loadSettings, saveSettings, type Settings } from './Settings';
 import { World } from './World';
 
-type State = 'title' | 'playing' | 'paused' | 'levelup' | 'dying' | 'gameover';
+type State = 'title' | 'playing' | 'paused' | 'levelup' | 'dying' | 'gameover' | 'stats';
 
 /** Délai (temps réel) entre la destruction du vaisseau et l'écran de fin. */
 const DEATH_DELAY = 1.8;
@@ -38,6 +53,12 @@ export class Game {
   private readonly hud: Hud;
   private readonly screens: Screens;
   private readonly muteBtn: HTMLButtonElement;
+  private readonly records = new Records();
+  /** Défi reçu par lien (?defi=… ou ?graine=…). */
+  private readonly incoming: IncomingChallenge | null = readIncoming();
+  private mode: RunMode = randomFreeMode();
+  /** Où revenir en quittant la page de statistiques. */
+  private statsReturn: () => void = () => this.showTitle();
 
   private deathTimer = 0;
   private fpsAccum = 0;
@@ -87,14 +108,17 @@ export class Game {
       if (this.state === 'playing') this.togglePause();
     });
 
-    this.screens.title(() => this.start());
+    this.showTitle();
   }
 
   private bindKeys(): void {
     const input = this.input;
-    input.onPress('Escape', () => this.togglePause());
+    input.onPress('Escape', () => {
+      if (this.state === 'stats') this.statsReturn();
+      else this.togglePause();
+    });
     input.onPress('Enter', () => {
-      if (this.state === 'gameover') this.start();
+      if (this.state === 'gameover') this.replay();
     });
     input.onPress('KeyM', () => this.setSetting('muted', !this.settings.muted));
     ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].forEach((code) =>
@@ -132,20 +156,61 @@ export class Game {
 
   // ---------- États ----------
 
-  private start(): void {
+  private showTitle(): void {
+    this.state = 'title';
+    this.hud.show(false);
+    const today = todayKey();
+    const inc = this.incoming;
+    this.screens.title(
+      {
+        best: this.records.best(),
+        dailyLabel: formatDate(today),
+        dailyBest: this.records.bestFor({ kind: 'defi', date: today }),
+        incoming: inc && {
+          label: inc.mode.kind === 'defi' ? `défi du ${formatDate(inc.mode.date)}` : 'mêmes vagues que sa partie',
+          scoreToBeat: inc.scoreToBeat,
+        },
+      },
+      {
+        onDaily: () => this.start({ kind: 'defi', date: today }),
+        onFree: () => this.start(randomFreeMode()),
+        onStats: () => this.showStats(() => this.showTitle()),
+        onIncoming: () => inc && this.start(inc.mode),
+      },
+    );
+  }
+
+  private start(mode: RunMode): void {
     this.sfx.play('click');
-    this.world.reset((Math.random() * 2 ** 32) >>> 0);
+    this.mode = mode;
+    this.world.reset(seedOf(mode));
     this.juice.reset();
     this.refreshLoadout();
+    this.hud.setMode(modeLabel(mode));
     this.state = 'playing';
     this.screens.hide();
     this.hud.show(true);
   }
 
+  /** Rejouer : même défi (du jour ou reçu par lien), sinon nouvelle partie libre. */
+  private replay(): void {
+    const keep = this.mode.kind === 'defi' || (this.incoming && sameMode(this.incoming.mode, this.mode));
+    this.start(keep ? this.mode : randomFreeMode());
+  }
+
+  private quitToMenu(): void {
+    this.world.reset(seedOf(this.mode));
+    this.world.player.sprite.visible = false;
+    this.showTitle();
+  }
+
   private togglePause(): void {
     if (this.state === 'playing') {
       this.state = 'paused';
-      this.screens.pause(() => this.togglePause());
+      this.screens.pause(
+        () => this.togglePause(),
+        () => this.quitToMenu(),
+      );
     } else if (this.state === 'paused') {
       this.state = 'playing';
       this.screens.hide();
@@ -185,22 +250,81 @@ export class Game {
     const w = this.world;
     this.state = 'gameover';
     this.hud.show(false);
-    this.screens.gameOver(
-      {
-        score: w.score,
-        time: w.time,
-        kills: w.kills,
-        level: w.level,
-        bosses: w.run.bossesDefeated,
-        cause: deathCauseLabel(w.run.deathCause, w.run.killerBoss),
+
+    const weapons: Partial<Record<WeaponId, number>> = {};
+    for (const id of WEAPON_IDS) if (w.loadout.level(id) > 0) weapons[id] = w.loadout.level(id);
+    const record: RunRecord = {
+      playedAt: new Date().toISOString(),
+      mode: this.mode.kind,
+      challenge: recordKey(this.mode),
+      score: w.score,
+      time: w.time,
+      level: w.level,
+      kills: w.kills,
+      bosses: w.run.bossesDefeated,
+      cause: w.run.deathCause,
+      killerBoss: w.run.killerBoss,
+      weapons,
+      damage: { ...w.run.damageBySource },
+    };
+    const saved = this.records.add(record, this.mode);
+    const inc = this.incoming;
+    this.showGameOverScreen(record, {
+      modeLabel: modeLabel(this.mode),
+      score: record.score,
+      time: record.time,
+      kills: record.kills,
+      level: record.level,
+      bosses: record.bosses,
+      cause: deathCauseLabel(record.cause, record.killerBoss),
+      isBest: saved.isBest,
+      previousBest: saved.previousBest,
+      previousBestSameSeed: this.mode.kind === 'defi' ? saved.previousBestSameSeed : null,
+      scoreToBeat: inc && sameMode(inc.mode, this.mode) ? inc.scoreToBeat : null,
+    });
+  }
+
+  private showGameOverScreen(record: RunRecord, result: Parameters<Screens['gameOver']>[0]): void {
+    this.state = 'gameover';
+    const mode = this.mode;
+    this.screens.gameOver(result, {
+      onReplay: () => this.replay(),
+      onCopy: async () => {
+        const text = this.challengeText(mode, record);
+        return { ok: await copyText(text), text };
       },
-      () => this.start(),
+      onStats: () => this.showStats(() => this.showGameOverScreen(record, result)),
+      onMenu: () => this.quitToMenu(),
+    });
+  }
+
+  /** Texte partagé par « Copier mon défi » : score + lien pour rejouer les mêmes vagues. */
+  private challengeText(mode: RunMode, r: RunRecord): string {
+    const where = mode.kind === 'defi' ? `Défi du ${formatDate(mode.date)}` : 'Partie libre';
+    const bosses = r.bosses > 0 ? `, ${r.bosses} boss vaincu${r.bosses > 1 ? 's' : ''}` : '';
+    return (
+      `Néon Dérive · ${where} : ${r.score.toLocaleString('fr-FR')} points ` +
+      `(survie ${formatTime(r.time)}${bosses}). Saurez-vous faire mieux ? ${shareUrl(mode, r.score)}`
     );
+  }
+
+  private showStats(back: () => void): void {
+    this.state = 'stats';
+    this.statsReturn = back;
+    this.hud.show(false);
+    this.screens.stats(this.records.all(), {
+      onBack: back,
+      onExport: () => download(`neon-derive-statistiques-${todayKey()}.csv`, recordsToCsv(this.records.all())),
+      onClear: () => {
+        this.records.clear();
+        this.showStats(back);
+      },
+    });
   }
 
   /** Musique : calme au menu, plus riche avec le temps, batterie complète pendant un boss. */
   private musicIntensity(): number {
-    if (this.state === 'title' || this.state === 'gameover' || this.state === 'paused') return 0;
+    if (this.state === 'title' || this.state === 'gameover' || this.state === 'paused' || this.state === 'stats') return 0;
     if (this.world.enemies.boss) return 3;
     return this.world.time > 300 ? 2 : 1;
   }

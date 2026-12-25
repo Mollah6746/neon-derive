@@ -69,8 +69,10 @@ export class World implements CombatContext, EnemyEvents {
   readonly loadout = new Loadout();
   readonly weapons: Record<WeaponId, Weapon>;
   private readonly shield: Shield;
-  private readonly spawner: Spawner;
-  private upgradeRng = new Rng();
+  private readonly spawner = new Spawner();
+  private seed = '';
+  /** Nombre de tirages d'améliorations déjà faits dans la partie. */
+  private offerCount = 0;
 
   time = 0;
   kills = 0;
@@ -100,7 +102,6 @@ export class World implements CombatContext, EnemyEvents {
       shield: this.shield,
       lightning: new Lightning(),
     };
-    this.spawner = new Spawner(new Rng());
     const playerLayer = new Container();
     this.player = new Player(playerLayer);
     // Ordre d'affichage, du fond vers le premier plan.
@@ -129,15 +130,16 @@ export class World implements CombatContext, EnemyEvents {
   }
 
   /** Nouvelle partie. La graine fixe les vagues et les améliorations proposées. */
-  reset(seed: number): void {
+  reset(seed: string): void {
+    this.seed = seed;
+    this.offerCount = 0;
     this.enemies.clear();
     this.shots.clear();
     this.gems.clear();
     this.particles.clear();
     this.beams.clear();
     for (const id of WEAPON_IDS) this.weapons[id].reset();
-    this.spawner.reset(new Rng(Rng.seedFrom(`${seed}:vagues`)));
-    this.upgradeRng = new Rng(Rng.seedFrom(`${seed}:ameliorations`));
+    this.spawner.reset(seed);
     this.loadout.reset();
     this.weapons.blaster.level = 1;
     this.player.reset();
@@ -158,7 +160,7 @@ export class World implements CombatContext, EnemyEvents {
       this.time += dt;
       p.update(dt, this.input, this.particles, this.stats.speedMult);
       p.heal(this.stats.regen * dt);
-      const ev = this.spawner.update(dt, this.time, this.enemies, p.x, p.y, this.spawnRadius);
+      const ev = this.spawner.update(this.time, this.enemies, p.x, p.y, this.spawnRadius);
       if (ev) this.onSpawnEvent(ev);
     }
 
@@ -349,9 +351,9 @@ export class World implements CombatContext, EnemyEvents {
     }
   }
 
-  /** Les choix proposés pour la prochaine montée de niveau. */
+  /** Les choix proposés pour la prochaine montée de niveau (n-ième tirage de la graine). */
   offers(): OfferId[] {
-    return this.loadout.offers(this.upgradeRng);
+    return this.loadout.offers(new Rng(Rng.seedFrom(`${this.seed}:amelioration:${this.offerCount++}`)));
   }
 
   applyOffer(id: OfferId): void {

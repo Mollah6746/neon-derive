@@ -29,6 +29,7 @@ export class Hud {
   private readonly loadout: HTMLDivElement;
   private readonly banner: HTMLDivElement;
   private readonly debug: HTMLDivElement;
+  private readonly mode: HTMLDivElement;
   private readonly bossBar: HTMLDivElement;
   private readonly bossName: HTMLDivElement;
   private readonly bossFill: HTMLDivElement;
@@ -45,6 +46,7 @@ export class Hud {
         <div class="hud-label">Coque <span class="hp-text"></span></div>
         <div class="hp-bar"><div class="hp-fill"></div></div>
         <div class="hud-level">Niv. 1</div>
+        <div class="hud-mode"></div>
       </div>
       <div class="hud-time">0:00</div>
       <div class="boss-bar hidden">
@@ -66,9 +68,15 @@ export class Hud {
     this.loadout = q('.hud-loadout');
     this.banner = q('.hud-banner');
     this.debug = q('.hud-debug');
+    this.mode = q('.hud-mode');
     this.bossBar = q('.boss-bar');
     this.bossName = q('.boss-name');
     this.bossFill = q('.boss-fill');
+  }
+
+  /** Mode de la partie en cours (« Défi du jour », « Partie libre »…). */
+  setMode(label: string): void {
+    this.mode.textContent = label;
   }
 
   /** Barre de vie du boss (null = pas de boss). */
