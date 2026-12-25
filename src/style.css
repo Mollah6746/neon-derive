@@ -1,0 +1,254 @@
+:root {
+  --cyan: #00f6ff;
+  --pink: #ff2bd6;
+  --yellow: #fff36b;
+  --bg: #05020f;
+  --font: 'Segoe UI', 'Trebuchet MS', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: #e8f6ff;
+  font-family: var(--font);
+  user-select: none;
+}
+
+#game canvas {
+  display: block;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ---------- HUD ---------- */
+.hud {
+  position: absolute;
+  inset: 0;
+  padding: 18px 24px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.hud-left {
+  position: absolute;
+  top: 18px;
+  left: 24px;
+}
+
+.hud-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--cyan);
+  text-shadow: 0 0 8px var(--cyan);
+  margin-bottom: 6px;
+}
+
+.hp-bar {
+  width: 220px;
+  height: 10px;
+  border: 1px solid rgba(0, 246, 255, 0.6);
+  border-radius: 6px;
+  box-shadow: 0 0 10px rgba(0, 246, 255, 0.35);
+  overflow: hidden;
+}
+
+.hp-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--cyan);
+  box-shadow: 0 0 12px var(--cyan);
+  transition: width 0.15s ease-out;
+}
+
+.hp-fill.low {
+  background: var(--pink);
+  box-shadow: 0 0 12px var(--pink);
+}
+
+.hud-time {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 30px;
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-score {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  font-size: 22px;
+  color: var(--yellow);
+  text-shadow: 0 0 10px var(--yellow);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-debug {
+  position: absolute;
+  bottom: 12px;
+  left: 16px;
+  font: 12px monospace;
+  color: #9fb;
+  opacity: 0.8;
+}
+
+/* ---------- Écrans ---------- */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: radial-gradient(circle at center, rgba(5, 2, 15, 0.55), rgba(5, 2, 15, 0.9));
+  pointer-events: auto;
+  text-align: center;
+  animation: fade-in 0.35s ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(48px, 9vw, 110px);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #fff;
+  text-shadow:
+    0 0 8px var(--cyan),
+    0 0 24px var(--cyan),
+    0 0 60px var(--cyan);
+}
+
+.title span {
+  color: #fff;
+  text-shadow:
+    0 0 8px var(--pink),
+    0 0 24px var(--pink),
+    0 0 60px var(--pink);
+}
+
+.subtitle {
+  margin: 0 0 12px;
+  font-size: 18px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.heading {
+  margin: 0;
+  font-size: 54px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  text-shadow: 0 0 20px var(--cyan);
+}
+
+.heading.danger {
+  text-shadow:
+    0 0 10px var(--pink),
+    0 0 40px var(--pink);
+}
+
+.btn {
+  pointer-events: auto;
+  font: 700 22px var(--font);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #fff;
+  background: rgba(0, 246, 255, 0.08);
+  border: 2px solid var(--cyan);
+  border-radius: 10px;
+  padding: 14px 48px;
+  cursor: pointer;
+  box-shadow:
+    0 0 14px rgba(0, 246, 255, 0.5),
+    inset 0 0 14px rgba(0, 246, 255, 0.25);
+  text-shadow: 0 0 8px var(--cyan);
+  transition:
+    transform 0.1s,
+    box-shadow 0.2s,
+    background 0.2s;
+}
+
+.btn:hover,
+.btn:focus-visible {
+  outline: none;
+  transform: scale(1.05);
+  background: rgba(0, 246, 255, 0.18);
+  box-shadow:
+    0 0 28px rgba(0, 246, 255, 0.8),
+    inset 0 0 18px rgba(0, 246, 255, 0.4);
+}
+
+.help {
+  margin-top: 24px;
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+  opacity: 0.8;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 26px;
+  padding: 2px 6px;
+  margin-right: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 5px;
+  font: 600 13px var(--font);
+}
+
+.hint {
+  margin: 0;
+  font-size: 14px;
+  opacity: 0.6;
+}
+
+.stats {
+  display: grid;
+  gap: 10px;
+  min-width: 320px;
+  margin: 8px 0 12px;
+}
+
+.stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: 40px;
+  padding: 8px 16px;
+  border-bottom: 1px solid rgba(255, 43, 214, 0.3);
+  font-size: 18px;
+}
+
+.stats span {
+  opacity: 0.7;
+}
+
+.stats strong {
+  color: var(--yellow);
+  text-shadow: 0 0 8px var(--yellow);
+  font-variant-numeric: tabular-nums;
+}
