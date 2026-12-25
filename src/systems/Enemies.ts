@@ -7,7 +7,14 @@ import type { Player } from '../entities/Player';
 
 const CELL = 64;
 
-/** Gère tous les ennemis actifs : déplacement, séparation, contact avec le joueur. */
+export interface EnemyEvents {
+  /** Un ennemi touche le joueur. */
+  onContact(e: Enemy): void;
+  /** Un tireur fait feu dans la direction `angle`. */
+  onShoot(e: Enemy, angle: number): void;
+}
+
+/** Gère tous les ennemis actifs : comportements, séparation, contact avec le joueur. */
 export class Enemies {
   readonly layer = new Container();
   readonly active: Enemy[] = [];
@@ -16,9 +23,15 @@ export class Enemies {
   readonly maxRadius = Math.max(...Object.values(CONFIG.enemies.types).map((t) => t.radius));
   private readonly pool: Pool<Enemy>;
   private readonly near: Enemy[] = [];
+  /** Ennemis détruits pendant l'image, retirés de la liste à un moment sûr. */
+  private readonly dead: Enemy[] = [];
 
   constructor() {
     this.pool = new Pool(() => new Enemy(this.layer), CONFIG.pools.enemies);
+  }
+
+  get count(): number {
+    return this.active.length;
   }
 
   spawn(kind: EnemyKind, x: number, y: number, hpMult: number): Enemy | null {
@@ -29,16 +42,27 @@ export class Enemies {
     return e;
   }
 
-  /** Retire un ennemi (appelé après sa destruction). */
+  /** Marque un ennemi détruit ; il sera retiré par `flush()`. */
   remove(e: Enemy): void {
-    const i = this.active.indexOf(e);
-    if (i < 0) return;
+    e.hp = 0;
     e.hide();
-    swapRemove(this.active, i);
-    this.pool.release(e);
+    this.dead.push(e);
+  }
+
+  /** Retire les ennemis détruits (à appeler hors des boucles sur `active`). */
+  flush(): void {
+    for (const e of this.dead) {
+      const i = this.active.indexOf(e);
+      if (i >= 0) {
+        swapRemove(this.active, i);
+        this.pool.release(e);
+      }
+    }
+    this.dead.length = 0;
   }
 
   clear(): void {
+    this.flush();
     for (const e of this.active) {
       e.hide();
       this.pool.release(e);
@@ -47,13 +71,42 @@ export class Enemies {
     this.grid.clear();
   }
 
-  /** Onde de choc : repousse tous les ennemis loin du point (x, y). */
-  shockwave(x: number, y: number, force: number): void {
+  /** Ennemis vivants proches du point (x, y), via la grille. */
+  query(x: number, y: number, r: number, out: Enemy[]): Enemy[] {
+    this.grid.query(x, y, r + this.maxRadius, out);
+    let n = 0;
+    for (const e of out) {
+      if (!e.alive) continue;
+      const rr = r + e.radius;
+      if ((e.x - x) ** 2 + (e.y - y) ** 2 <= rr * rr) out[n++] = e;
+    }
+    out.length = n;
+    return out;
+  }
+
+  /** Ennemi vivant le plus proche de (x, y) dans `range`, en ignorant `exclude`. */
+  nearest(x: number, y: number, range: number, exclude?: ReadonlySet<Enemy>): Enemy | null {
+    let best: Enemy | null = null;
+    let bestD2 = range * range;
+    for (const e of this.active) {
+      if (!e.alive || exclude?.has(e)) continue;
+      const d2 = (e.x - x) ** 2 + (e.y - y) ** 2;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /** Onde de choc : repousse les ennemis loin du point (x, y). */
+  shockwave(x: number, y: number, force: number, radius = Infinity): void {
     for (const e of this.active) {
       const dx = e.x - x;
       const dy = e.y - y;
       const d = Math.hypot(dx, dy) || 1;
-      const f = force / (1 + d / 250);
+      if (d > radius) continue;
+      const f = (force * e.knockbackTaken) / (1 + d / 250);
       e.kx += (dx / d) * f;
       e.ky += (dy / d) * f;
     }
@@ -61,58 +114,103 @@ export class Enemies {
 
   rebuildGrid(): void {
     this.grid.clear();
-    for (const e of this.active) this.grid.insert(e);
+    for (const e of this.active) if (e.alive) this.grid.insert(e);
   }
 
   /**
-   * Fait avancer les ennemis. Appelle `onContact` quand l'un d'eux touche le joueur.
+   * Fait agir les ennemis.
    * `target` = null : le joueur est mort, les ennemis dérivent.
    * `spawnRadius` : distance d'apparition, sert à recycler les ennemis distancés.
    */
-  update(dt: number, target: Player | null, spawnRadius: number, onContact: (e: Enemy) => void): void {
+  update(dt: number, target: Player | null, spawnRadius: number, events: EnemyEvents): void {
     const recycle = spawnRadius * CONFIG.spawn.recycleFactor;
     this.rebuildGrid();
     const damping = Math.exp(-CONFIG.enemies.knockbackDamping * dt);
     const sep = CONFIG.enemies.separation;
+    const tx = target?.x ?? 0;
+    const ty = target?.y ?? 0;
 
     for (const e of this.active) {
+      if (!e.alive) continue;
       let mx = 0;
       let my = 0;
       if (target) {
-        const dx = target.x - e.x;
-        const dy = target.y - e.y;
-        const d = Math.hypot(dx, dy) || 1;
+        let dx = tx - e.x;
+        let dy = ty - e.y;
+        let d = Math.hypot(dx, dy) || 1;
         if (d > recycle) {
           // Trop loin derrière : on le replace de l'autre côté, devant le joueur.
-          e.x = target.x + (dx / d) * spawnRadius;
-          e.y = target.y + (dy / d) * spawnRadius;
+          e.x = tx + (dx / d) * spawnRadius;
+          e.y = ty + (dy / d) * spawnRadius;
           e.kx = e.ky = 0;
+          dx = tx - e.x;
+          dy = ty - e.y;
+          d = spawnRadius;
         }
-        mx = (dx / d) * e.speed;
-        my = (dy / d) * e.speed;
-        if (d < e.radius + target.radius) onContact(e);
+        const ux = dx / d;
+        const uy = dy / d;
+        [mx, my] = this.steer(e, ux, uy, d, dt);
+        if (e.kind === 'shooter') this.updateShooter(e, ux, uy, d, dt, events);
+        if (d < e.radius + target.radius) events.onContact(e);
       }
+      e.vx = mx;
+      e.vy = my;
       e.x += (mx + e.kx) * dt;
       e.y += (my + e.ky) * dt;
       e.kx *= damping;
       e.ky *= damping;
 
-      // Séparation : on repousse les voisins qui se chevauchent.
+      // Séparation : on repousse les voisins qui se chevauchent (les gros bougent moins).
       this.grid.query(e.x, e.y, e.radius + this.maxRadius, this.near);
       for (const n of this.near) {
-        if (n === e) continue;
+        if (n === e || !n.alive) continue;
         const dx = e.x - n.x;
         const dy = e.y - n.y;
         const min = e.radius + n.radius;
         const d2 = dx * dx + dy * dy;
         if (d2 < min * min && d2 > 0.0001) {
           const d = Math.sqrt(d2);
-          const push = ((min - d) / d) * sep * 0.5;
+          const weight = n.radius / min; // part du déplacement supportée par e
+          const push = ((min - d) / d) * sep * weight;
           e.x += dx * push;
           e.y += dy * push;
         }
       }
-      e.sync(dt);
+      e.sync(dt, tx, ty);
+    }
+  }
+
+  /** Vitesse voulue selon le type d'ennemi ; (ux, uy) = direction vers le joueur. */
+  private steer(e: Enemy, ux: number, uy: number, d: number, dt: number): [number, number] {
+    switch (e.kind) {
+      case 'swarmer': {
+        // Avance en ondulant.
+        const { weaveAmplitude, weaveFrequency } = CONFIG.enemies.swarmer;
+        e.phase += dt * weaveFrequency;
+        const a = Math.sin(e.phase) * weaveAmplitude;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        return [(ux * c - uy * s) * e.speed, (ux * s + uy * c) * e.speed];
+      }
+      case 'shooter': {
+        // S'approche, recule, ou tourne autour du joueur pour rester à distance.
+        const pref = CONFIG.enemies.shooter.preferredDistance;
+        if (d > pref + 40) return [ux * e.speed, uy * e.speed];
+        if (d < pref - 40) return [-ux * e.speed * 0.8, -uy * e.speed * 0.8];
+        const side = e.phase < Math.PI ? 1 : -1;
+        return [-uy * side * e.speed * 0.6, ux * side * e.speed * 0.6];
+      }
+      default:
+        return [ux * e.speed, uy * e.speed];
+    }
+  }
+
+  private updateShooter(e: Enemy, ux: number, uy: number, d: number, dt: number, events: EnemyEvents): void {
+    const cfg = CONFIG.enemies.shooter;
+    e.fireTimer -= dt;
+    if (e.fireTimer <= 0 && d < cfg.preferredDistance + 200) {
+      e.fireTimer = cfg.fireInterval;
+      events.onShoot(e, Math.atan2(uy, ux));
     }
   }
 }

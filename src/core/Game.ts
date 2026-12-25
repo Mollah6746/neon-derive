@@ -1,49 +1,42 @@
-import { Application, Container } from 'pixi.js';
+import { Application } from 'pixi.js';
 import { CONFIG } from '../config';
-import type { Enemy } from '../entities/Enemy';
-import { Player } from '../entities/Player';
 import { Background } from '../gfx/Background';
-import { explode } from '../systems/effects';
-import { Enemies } from '../systems/Enemies';
-import { Particles } from '../systems/Particles';
-import { Spawner } from '../systems/Spawner';
-import { Weapon } from '../systems/Weapon';
+import type { OfferId, UpgradeId } from '../upgrades/catalog';
 import { Hud } from '../ui/Hud';
+import { deathCauseLabel } from '../ui/labels';
 import { Screens } from '../ui/Screens';
 import { Input } from './Input';
+import { World } from './World';
 
-type State = 'title' | 'playing' | 'paused' | 'dying' | 'gameover';
+type State = 'title' | 'playing' | 'paused' | 'levelup' | 'dying' | 'gameover';
 
 /** Délai entre la destruction du vaisseau et l'écran de fin. */
 const DEATH_DELAY = 1.4;
 
+/** Chef d'orchestre : états du jeu, interface, caméra. La simulation est dans `World`. */
 export class Game {
   private state: State = 'title';
   private readonly input = new Input();
   private readonly background = new Background();
-  private readonly world = new Container();
-  private readonly particles = new Particles();
-  private readonly enemies = new Enemies();
-  private readonly weapon = new Weapon();
-  private readonly spawner = new Spawner();
-  private readonly player: Player;
+  private readonly world: World;
   private readonly hud: Hud;
   private readonly screens: Screens;
 
-  private time = 0;
-  private kills = 0;
-  private killScore = 0;
   private deathTimer = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
-  private fps = 0;
 
   constructor(private readonly app: Application) {
-    const playerLayer = new Container();
-    this.player = new Player(playerLayer);
-    // Ordre d'affichage : ennemis, projectiles, vaisseau, puis particules par-dessus.
-    this.world.addChild(this.enemies.layer, this.weapon.layer, playerLayer, this.particles.layer);
-    app.stage.addChild(this.background.view, this.world);
+    this.world = new World(this.input, {
+      onPlayerDeath: () => {
+        this.state = 'dying';
+        this.deathTimer = DEATH_DELAY;
+      },
+      // Le choix d'amélioration s'affiche à la fin de l'image en cours (voir tick).
+      onLevelUp: () => {},
+      onSwarm: () => this.hud.announce('Nuée en approche !'),
+    });
+    app.stage.addChild(this.background.view, this.world.view);
 
     const ui = document.getElementById('ui')!;
     this.hud = new Hud(ui);
@@ -53,36 +46,31 @@ export class Game {
     this.input.onPress('Enter', () => {
       if (this.state === 'gameover') this.start();
     });
+    ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].forEach((code) =>
+      this.input.onPress(code, () => {
+        if (this.state === 'levelup') this.screens.choose(Number(code.slice(-1)) - 1);
+      }),
+    );
     this.input.onPress('F3', () => this.hud.toggleDebug());
     if (import.meta.env.DEV) {
-      // Test de performance : B fait apparaître 100 ennemis.
+      // Outils de test : B = 100 ennemis, X = un niveau de plus.
       this.input.onPress('KeyB', () => {
-        if (this.state === 'playing') {
-          this.spawner.burst(100, this.enemies, this.player.x, this.player.y, app.screen.width, app.screen.height);
-        }
+        if (this.state === 'playing') this.world.debugBurst(100);
+      });
+      this.input.onPress('KeyX', () => {
+        if (this.state === 'playing') this.world.debugLevelUp();
       });
     }
     window.addEventListener('blur', () => {
       if (this.state === 'playing') this.togglePause();
     });
 
-    this.player.sprite.visible = false;
     this.screens.title(() => this.start());
   }
 
-  get score(): number {
-    return this.killScore + Math.floor(this.time) * CONFIG.score.perSecond;
-  }
-
   private start(): void {
-    this.enemies.clear();
-    this.weapon.clear();
-    this.particles.clear();
-    this.spawner.reset();
-    this.player.reset();
-    this.time = 0;
-    this.kills = 0;
-    this.killScore = 0;
+    this.world.reset((Math.random() * 2 ** 32) >>> 0);
+    this.refreshLoadout();
     this.state = 'playing';
     this.screens.hide();
     this.hud.show(true);
@@ -98,78 +86,78 @@ export class Game {
     }
   }
 
-  private spawnRadius(): number {
-    return Math.hypot(this.app.screen.width, this.app.screen.height) / 2 + CONFIG.spawn.spawnMargin;
+  private showLevelUp(): void {
+    this.state = 'levelup';
+    const level = this.world.level - this.world.pendingLevelUps + 1;
+    const offers = this.world.offers().map((id) => ({
+      id,
+      nextLevel: id === 'heal' || id === 'bonus' ? 1 : this.world.loadout.level(id) + 1,
+    }));
+    this.screens.levelUp(level, offers, (id) => this.pick(id));
   }
 
-  private onKill = (e: Enemy): void => {
-    this.kills++;
-    this.killScore += e.score;
-    explode(this.particles, e.x, e.y, e.color);
-    this.enemies.remove(e);
-  };
-
-  private onContact = (e: Enemy): void => {
-    const result = this.player.damage(e.contactDamage);
-    if (result === 'dead') {
-      explode(this.particles, this.player.x, this.player.y, CONFIG.colors.player, 3);
-      explode(this.particles, this.player.x, this.player.y, 0xffffff, 1.5);
-      this.enemies.shockwave(this.player.x, this.player.y, CONFIG.player.deathShockwave);
-      this.state = 'dying';
-      this.deathTimer = DEATH_DELAY;
-    } else if (result === 'hit') {
-      // Petite gerbe et l'ennemi est repoussé.
-      const a = Math.atan2(e.y - this.player.y, e.x - this.player.x);
-      e.kx += Math.cos(a) * 400;
-      e.ky += Math.sin(a) * 400;
-      explode(this.particles, this.player.x, this.player.y, CONFIG.colors.player, 0.4);
+  private pick(id: OfferId): void {
+    if (this.state !== 'levelup') return;
+    this.world.applyOffer(id);
+    this.refreshLoadout();
+    if (this.world.pendingLevelUps > 0) {
+      this.showLevelUp();
+    } else {
+      this.state = 'playing';
+      this.screens.hide();
     }
-  };
+  }
+
+  private refreshLoadout(): void {
+    const l = this.world.loadout;
+    this.hud.setLoadout(l.owned, (id: UpgradeId) => l.level(id));
+  }
 
   /** Appelé à chaque image avec le temps réel écoulé (secondes). */
   tick(realDt: number): void {
     const dt = Math.min(realDt, CONFIG.maxDelta);
     const { width, height } = this.app.screen;
+    const w = this.world;
 
-    if (this.state === 'playing') {
-      this.time += dt;
-      this.player.update(dt, this.input, this.particles);
-      this.spawner.update(dt, this.time, this.enemies, this.player.x, this.player.y, width, height);
-      this.enemies.update(dt, this.player, this.spawnRadius(), this.onContact);
-      this.enemies.rebuildGrid();
-      this.weapon.update(dt, this.player, this.enemies, this.particles, this.onKill);
-      this.particles.update(dt);
-    } else if (this.state === 'dying' || this.state === 'gameover') {
-      // Le monde continue de vivre derrière l'écran de fin.
-      this.enemies.update(dt, null, this.spawnRadius(), this.onContact);
-      this.enemies.rebuildGrid();
-      this.weapon.update(dt, this.player, this.enemies, this.particles, this.onKill);
-      this.particles.update(dt);
-      if (this.state === 'dying') {
-        this.deathTimer -= dt;
-        if (this.deathTimer <= 0) {
-          this.state = 'gameover';
-          this.hud.show(false);
-          this.screens.gameOver({ score: this.score, time: this.time, kills: this.kills }, () => this.start());
-        }
-      }
+    if (this.state === 'playing' || this.state === 'dying' || this.state === 'gameover') {
+      w.update(dt, width, height);
+    }
+    if (this.state === 'playing' && w.pendingLevelUps > 0) this.showLevelUp();
+    if (this.state === 'dying') {
+      this.deathTimer -= dt;
+      if (this.deathTimer <= 0) this.showGameOver();
     }
 
     // Caméra centrée sur le vaisseau.
-    this.world.position.set(width / 2 - this.player.x, height / 2 - this.player.y);
-    this.background.update(this.player.x, this.player.y, width, height);
-    this.hud.update(this.player.hp, this.player.maxHp, this.time, this.score);
+    const p = w.player;
+    w.view.position.set(width / 2 - p.x, height / 2 - p.y);
+    this.background.update(p.x, p.y, width, height);
+    this.hud.update(
+      { hp: p.hp, maxHp: p.maxHp, time: w.time, score: w.score, level: w.level, xp: w.xp, xpToNext: w.xpToNext },
+      realDt,
+    );
     this.updateFps(realDt);
+  }
+
+  private showGameOver(): void {
+    const w = this.world;
+    this.state = 'gameover';
+    this.hud.show(false);
+    this.screens.gameOver(
+      { score: w.score, time: w.time, kills: w.kills, level: w.level, cause: deathCauseLabel(w.run.deathCause) },
+      () => this.start(),
+    );
   }
 
   private updateFps(realDt: number): void {
     this.fpsAccum += realDt;
     this.fpsFrames++;
     if (this.fpsAccum >= 0.5) {
-      this.fps = Math.round(this.fpsFrames / this.fpsAccum);
+      const fps = Math.round(this.fpsFrames / this.fpsAccum);
       this.fpsAccum = this.fpsFrames = 0;
+      const w = this.world;
       this.hud.setDebug(
-        `${this.fps} FPS · ${this.enemies.active.length} ennemis · ${this.weapon.active.length} tirs · ${this.particles.count} particules`,
+        `${fps} FPS · ${w.enemies.count} ennemis · ${w.gems.count} gemmes · ${w.particles.count} particules`,
       );
     }
   }

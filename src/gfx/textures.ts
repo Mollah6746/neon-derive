@@ -1,5 +1,5 @@
 import { CanvasSource, Texture } from 'pixi.js';
-import { CONFIG } from '../config';
+import { CONFIG, ENEMY_KINDS, type EnemyKind } from '../config';
 
 /**
  * Textures dessinées une fois au lancement dans des <canvas> :
@@ -67,36 +67,111 @@ function shipTexture(): Texture {
   });
 }
 
-/** Losange de l'ennemi « chasseur ». `flash` = version toute blanche quand il est touché. */
-function chaserTexture(flash: boolean): Texture {
-  const r = CONFIG.enemies.types.chaser.radius;
+function regular(sides: number, r: number, rot = 0): Path2D {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = rot + (i / sides) * Math.PI * 2;
+    pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  return polygon(pts);
+}
+
+function circle(r: number): Path2D {
+  const p = new Path2D();
+  p.arc(0, 0, r, 0, Math.PI * 2);
+  return p;
+}
+
+/** Forme de chaque type d'ennemi (orientée vers +x). */
+const ENEMY_SHAPES: Record<EnemyKind, (r: number) => { outer: Path2D; inner: Path2D }> = {
+  chaser: (r) => ({ outer: regular(4, r), inner: regular(4, r * 0.42) }),
+  swarmer: (r) => ({
+    outer: polygon([
+      [r * 1.2, 0],
+      [-r * 0.8, r * 0.85],
+      [-r * 0.8, -r * 0.85],
+    ]),
+    inner: circle(r * 0.22),
+  }),
+  tank: (r) => ({ outer: regular(6, r), inner: regular(6, r * 0.55, Math.PI / 6) }),
+  shooter: (r) => {
+    const inner = polygon([
+      [r * 0.75, 0],
+      [-r * 0.2, r * 0.38],
+      [-r * 0.2, -r * 0.38],
+    ]);
+    return { outer: circle(r), inner };
+  },
+};
+
+/** Texture d'un ennemi. `flash` = version toute blanche quand il est touché. */
+function enemyTexture(kind: EnemyKind, flash: boolean): Texture {
+  const r = CONFIG.enemies.types[kind].radius;
   const size = 2 * (r + PAD);
-  const color = flash ? 0xffffff : CONFIG.colors.chaser;
+  const color = flash ? 0xffffff : CONFIG.colors[kind];
   return canvasTexture(size, size, (ctx) => {
     ctx.translate(size / 2, size / 2);
-    const outer = polygon([
-      [r, 0],
-      [0, r],
-      [-r, 0],
-      [0, -r],
-    ]);
-    const k = r * 0.42;
-    const inner = polygon([
-      [k, 0],
-      [0, k],
-      [-k, 0],
-      [0, -k],
-    ]);
+    const { outer, inner } = ENEMY_SHAPES[kind](r);
     ctx.fillStyle = css(color, flash ? 0.8 : 0.15);
     ctx.fill(outer);
-    neonStroke(ctx, outer, color, 2.6, 10);
+    neonStroke(ctx, outer, color, kind === 'tank' ? 3.2 : 2.6, 10);
     neonStroke(ctx, inner, color, 2, 6);
+  });
+}
+
+/** Gemme d'XP : petit losange blanc (coloré par `tint`). */
+function gemTexture(): Texture {
+  const r = 6;
+  const size = 2 * (r + 10);
+  return canvasTexture(size, size, (ctx) => {
+    ctx.translate(size / 2, size / 2);
+    const p = polygon([
+      [0, -r * 1.3],
+      [r, 0],
+      [0, r * 1.3],
+      [-r, 0],
+    ]);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fill(p);
+    neonStroke(ctx, p, 0xffffff, 2, 7);
+  });
+}
+
+/** Missile : fuselage pointu orienté vers +x. */
+function missileTexture(): Texture {
+  const size = 2 * (10 + PAD);
+  return canvasTexture(size, size, (ctx) => {
+    ctx.translate(size / 2, size / 2);
+    const p = polygon([
+      [10, 0],
+      [-6, 5],
+      [-3, 0],
+      [-6, -5],
+    ]);
+    ctx.fillStyle = css(CONFIG.colors.missile, 0.4);
+    ctx.fill(p);
+    neonStroke(ctx, p, CONFIG.colors.missile, 2, 8);
+  });
+}
+
+/** Drone : petit hexagone avec un cœur lumineux. */
+function droneTexture(): Texture {
+  const r = CONFIG.weapons.drones.radius;
+  const size = 2 * (r + PAD);
+  return canvasTexture(size, size, (ctx) => {
+    ctx.translate(size / 2, size / 2);
+    const p = regular(6, r);
+    ctx.fillStyle = css(CONFIG.colors.drone, 0.25);
+    ctx.fill(p);
+    neonStroke(ctx, p, CONFIG.colors.drone, 2.2, 9);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill(circle(r * 0.3));
   });
 }
 
 /** Projectile en forme de comète (tête brillante + traînée) orienté vers +x. */
 function bulletTexture(): Texture {
-  const r = CONFIG.weapon.bulletRadius;
+  const r = CONFIG.weapons.blaster.bulletRadius;
   const len = 30;
   const w = len + r * 2 + PAD;
   const h = r * 2 + PAD;
@@ -218,8 +293,10 @@ export function gridTexture(cell: number): Texture {
 
 export interface GameTextures {
   ship: Texture;
-  chaser: Texture;
-  chaserFlash: Texture;
+  enemies: Record<EnemyKind, { normal: Texture; flash: Texture }>;
+  gem: Texture;
+  missile: Texture;
+  drone: Texture;
   bullet: Texture;
   /** Position de la tête du projectile dans sa texture (0..1), pour l'ancrage. */
   bulletAnchorX: number;
@@ -233,11 +310,15 @@ let cache: GameTextures | null = null;
 export function textures(): GameTextures {
   if (!cache) {
     const bullet = bulletTexture();
-    const r = CONFIG.weapon.bulletRadius;
+    const r = CONFIG.weapons.blaster.bulletRadius;
+    const enemies = {} as GameTextures['enemies'];
+    for (const k of ENEMY_KINDS) enemies[k] = { normal: enemyTexture(k, false), flash: enemyTexture(k, true) };
     cache = {
       ship: shipTexture(),
-      chaser: chaserTexture(false),
-      chaserFlash: chaserTexture(true),
+      enemies,
+      gem: gemTexture(),
+      missile: missileTexture(),
+      drone: droneTexture(),
       bullet,
       bulletAnchorX: (bullet.width - PAD / 2 - r) / bullet.width,
       dot: glowDotTexture(),

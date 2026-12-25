@@ -35,9 +35,10 @@ export class Player {
     this.sprite.alpha = 1;
   }
 
-  update(dt: number, input: Input, particles: Particles): void {
+  update(dt: number, input: Input, particles: Particles, speedMult = 1): void {
     const dir = input.moveVector();
-    const { speed, acceleration } = CONFIG.player;
+    const speed = CONFIG.player.speed * speedMult;
+    const { acceleration } = CONFIG.player;
     this.vx = damp(this.vx, dir.x * speed, acceleration, dt);
     this.vy = damp(this.vy, dir.y * speed, acceleration, dt);
     this.x += this.vx * dt;
@@ -71,6 +72,10 @@ export class Player {
         alpha: 0.6,
       });
     }
+  }
+
+  heal(amount: number): void {
+    if (this.alive) this.hp = Math.min(this.maxHp, this.hp + amount);
   }
 
   /** Inflige des dégâts. 'none' si le vaisseau est invulnérable. */
