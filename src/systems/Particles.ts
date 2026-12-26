@@ -2,6 +2,7 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import { CONFIG } from '../config';
 import { Pool, swapRemove } from '../core/Pool';
 import { textures } from '../gfx/textures';
+import { fxOptions } from './effects';
 
 export type ParticleKind = 'spark' | 'dot' | 'ring';
 
@@ -67,8 +68,16 @@ export class Particles {
     return this.active.length;
   }
 
+  /** Plafond actuel (réduit quand la qualité baisse). */
+  get limit(): number {
+    return CONFIG.fx.maxParticles * fxOptions.particles;
+  }
+
   emit(s: ParticleSpec): void {
-    if (this.active.length >= CONFIG.fx.maxParticles) return;
+    if (this.active.length >= this.limit) return;
+    // Qualité réduite : on saute une partie des étincelles (les ondes de choc restent).
+    const q = fxOptions.particles;
+    if (q < 1 && s.kind !== 'ring' && Math.random() > q) return;
     const p = this.pool.acquire();
     p.kind = s.kind;
     p.x = s.x;

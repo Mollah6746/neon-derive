@@ -1,3 +1,4 @@
+import { CONFIG } from '../config';
 import { settingOn, type Settings } from '../core/Settings';
 import { CATALOG, describe, type OfferId } from '../upgrades/catalog';
 import { cssColor, icon } from './dom';
@@ -154,9 +155,11 @@ export class Screens {
       </div>
       ${info.best > 0 ? `<p class="hint">Meilleur score : <strong class="best">${fmt(info.best)}</strong></p>` : ''}
       <div class="help">
-        <div><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches : se déplacer</div>
+        <div class="only-desktop"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches : se déplacer</div>
+        <div class="only-touch help-main">Glissez le doigt pour vous déplacer</div>
         <div>Le tir est automatique. Ramassez l'XP pour choisir des améliorations.</div>
-        <div><kbd>Échap</kbd> : pause · <kbd>M</kbd> : couper le son</div>
+        <div class="only-desktop"><kbd>Échap</kbd> : pause · <kbd>M</kbd> : couper le son</div>
+        <div class="only-touch">Bouton pause en haut à droite</div>
       </div>
       ${this.settingsHtml()}`);
     if (info.incoming) this.bind('incoming', actions.onIncoming, true);
@@ -172,7 +175,8 @@ export class Screens {
         <button class="btn" data-action="resume">Reprendre</button>
         <button class="btn secondary" data-action="quit">Abandonner la partie</button>
       </div>
-      <p class="hint">Échap pour reprendre · une partie abandonnée n'est pas enregistrée</p>
+      <p class="hint only-desktop">Échap pour reprendre · une partie abandonnée n'est pas enregistrée</p>
+      <p class="hint only-touch">Une partie abandonnée n'est pas enregistrée</p>
       ${this.settingsHtml()}`);
     this.bind('resume', onResume, true);
     this.bind('quit', onQuit);
@@ -200,13 +204,22 @@ export class Screens {
       .join('');
     this.show(
       `<h2 class="heading levelup-title">Niveau ${level}</h2>
-       <p class="hint">Choisissez une amélioration (clic ou touches 1, 2, 3)</p>
+       <p class="hint only-desktop">Choisissez une amélioration (clic ou touches 1, 2, 3)</p>
+       <p class="hint only-touch">Touchez une amélioration</p>
        <div class="cards">${cards}</div>`,
       'levelup',
     );
     this.choices = offers.map(({ id }) => () => onPick(id));
+    // Au doigt, on ignore les touches juste après l'apparition des cartes :
+    // le joueur était peut-être en train de diriger le vaisseau à cet endroit.
+    const shownAt = performance.now();
     this.root.querySelectorAll<HTMLButtonElement>('.card').forEach((btn) => {
-      btn.addEventListener('click', () => this.choices[Number(btn.dataset.choice)]?.());
+      let pointer = 'mouse';
+      btn.addEventListener('pointerdown', (e) => (pointer = e.pointerType));
+      btn.addEventListener('click', () => {
+        if (pointer === 'touch' && performance.now() - shownAt < CONFIG.touch.cardGuard * 1000) return;
+        this.choices[Number(btn.dataset.choice)]?.();
+      });
     });
     // Évite qu'une touche maintenue valide un choix par accident : focus différé.
     setTimeout(() => this.root.querySelector<HTMLButtonElement>('.card')?.focus({ preventScroll: true }), 250);
@@ -252,7 +265,7 @@ export class Screens {
         <button class="btn secondary" data-action="stats">Statistiques</button>
         <button class="btn secondary" data-action="menu">Menu</button>
       </div>
-      <p class="hint">Entrée pour rejouer</p>`);
+      <p class="hint only-desktop">Entrée pour rejouer</p>`);
     this.bind('replay', actions.onReplay, true);
     this.bind('stats', actions.onStats);
     this.bind('menu', actions.onMenu);

@@ -11,6 +11,8 @@ const BLOCKED = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Spa
 export class Input {
   private readonly down = new Set<string>();
   private readonly handlers = new Map<string, () => void>();
+  /** Joystick tactile éventuel, utilisé quand aucune touche de direction n'est enfoncée. */
+  private analog: (() => { x: number; y: number }) | null = null;
 
   constructor() {
     window.addEventListener('keydown', (e) => {
@@ -27,6 +29,10 @@ export class Input {
     this.handlers.set(code, handler);
   }
 
+  setAnalog(source: () => { x: number; y: number }): void {
+    this.analog = source;
+  }
+
   private any(codes: string[]): boolean {
     return codes.some((c) => this.down.has(c));
   }
@@ -35,6 +41,7 @@ export class Input {
   moveVector(): { x: number; y: number } {
     let x = (this.any(RIGHT) ? 1 : 0) - (this.any(LEFT) ? 1 : 0);
     let y = (this.any(DOWN) ? 1 : 0) - (this.any(UP) ? 1 : 0);
+    if (x === 0 && y === 0 && this.analog) return this.analog();
     if (x !== 0 && y !== 0) {
       x *= Math.SQRT1_2;
       y *= Math.SQRT1_2;

@@ -126,7 +126,7 @@ export class Fireworks {
     const c2 = pick(cfg.palette);
     const flicker = fxOptions.flash >= 1; // pas de scintillement si les flashs sont réduits
     // Moins d'étincelles quand l'écran en est déjà plein (protège les performances).
-    const room = Math.max(0.25, 1 - p.count / CONFIG.fx.maxParticles);
+    const room = Math.max(0.25, 1 - p.count / p.limit);
     const n = Math.round(cfg.burstSparks * Math.sqrt(scale) * room);
     const speed = 210 * Math.sqrt(scale);
 

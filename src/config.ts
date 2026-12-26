@@ -270,6 +270,28 @@ export const CONFIG = {
     perSecond: 1,
   },
 
+  /** Téléphones et tablettes (aucun effet sur ordinateur). */
+  touch: {
+    /** Rayon du joystick virtuel (px) : au-delà, la base suit le doigt. */
+    joystickRadius: 60,
+    /** Zone morte au centre du joystick (fraction du rayon). */
+    deadZone: 0.12,
+    /** Ignore les touches sur les cartes d'amélioration juste après leur apparition (s). */
+    cardGuard: 0.4,
+    /**
+     * Petits écrans : la caméra recule pour montrer autant de terrain qu'un écran
+     * dont le petit côté mesure `referenceShortSide` px, sans descendre sous `minZoom`.
+     */
+    referenceShortSide: 620,
+    minZoom: 0.6,
+    /** Qualité automatique : en dessous de `minFps` en moyenne, on allège les effets. */
+    minFps: 48,
+    /** Paliers de qualité : part des particules gardées. Le dernier palier baisse aussi la résolution. */
+    qualitySteps: [1, 0.6, 0.35],
+    /** Durée de mesure avant chaque décision (s). */
+    sampleSeconds: 2.5,
+  },
+
   fx: {
     maxParticles: 3000,
     explosionSparks: 22,

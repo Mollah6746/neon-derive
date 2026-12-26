@@ -37,7 +37,7 @@ export class Hud {
   private last = '';
   private bannerTimer = 0;
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, onPause: () => void) {
     this.root = document.createElement('div');
     this.root.className = 'hud hidden';
     this.root.innerHTML = `
@@ -54,6 +54,7 @@ export class Hud {
         <div class="boss-track"><div class="boss-fill"></div></div>
       </div>
       <div class="hud-score">0</div>
+      <button class="pause-btn only-touch" aria-label="Pause">${icon('<path d="M8 5v14M16 5v14"/>')}</button>
       <div class="hud-loadout"></div>
       <div class="hud-banner hidden"></div>
       <div class="hud-debug hidden"></div>`;
@@ -72,6 +73,7 @@ export class Hud {
     this.bossBar = q('.boss-bar');
     this.bossName = q('.boss-name');
     this.bossFill = q('.boss-fill');
+    q<HTMLButtonElement>('.pause-btn').addEventListener('click', onPause);
   }
 
   /** Mode de la partie en cours (« Défi du jour », « Partie libre »…). */

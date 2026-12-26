@@ -15,6 +15,16 @@ longtemps possible face à des vagues d'ennemis de plus en plus denses.
 - **Couper le son** : <kbd>M</kbd>
 - **Rejouer** : <kbd>Entrée</kbd> sur l'écran de fin
 
+### Sur téléphone et tablette
+
+- **Se déplacer** : posez le doigt n'importe où, un joystick apparaît sous le doigt, puis glissez
+- **Pause** : bouton en haut à droite
+- **Choisir une amélioration** : touchez une carte
+
+Le jeu fonctionne en portrait comme en paysage. Sur les petits écrans, la caméra recule un peu
+pour montrer assez de terrain. Si le téléphone n'est pas assez fluide, le jeu allège
+automatiquement les effets (moins de particules, puis une résolution plus basse).
+
 Une partie dure de 10 à 15 minutes. Les ennemis détruits lâchent des cristaux
 d'expérience. À chaque niveau, vous choisissez une amélioration parmi trois.
 
@@ -101,7 +111,8 @@ Tous les réglages du jeu sont dans un seul fichier, [`src/config.ts`](src/confi
 - vagues d'ennemis et boss ;
 - intensité des effets ;
 - volume des sons ;
-- couleurs des feux d'artifice.
+- couleurs des feux d'artifice ;
+- joystick, recul de la caméra et qualité automatique sur téléphone.
 
 ### Organisation du code
 

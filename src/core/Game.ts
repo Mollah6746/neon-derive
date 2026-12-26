@@ -28,7 +28,9 @@ import { newYearGreeting, Screens } from '../ui/Screens';
 import type { Feedback } from './Feedback';
 import { Input } from './Input';
 import { Juice } from './Juice';
+import { clamp } from './math';
 import { loadSettings, saveSettings, settingOn, type Settings } from './Settings';
+import { Joystick, prefersTouch } from './Touch';
 import { World } from './World';
 
 type State = 'title' | 'playing' | 'paused' | 'levelup' | 'dying' | 'gameover' | 'stats';
@@ -64,6 +66,15 @@ export class Game {
   private fpsAccum = 0;
   private fpsFrames = 0;
 
+  // ---------- Tactile ----------
+  private readonly joystick: Joystick;
+  /** Vrai sur téléphone ou tablette (ou dès qu'on touche l'écran du doigt). */
+  private touch = false;
+  /** Palier de qualité actuel (index dans CONFIG.touch.qualitySteps). */
+  private quality = 0;
+  private qualityTime = 0;
+  private qualityFrames = 0;
+
   constructor(private readonly app: Application) {
     const fx: Feedback = {
       sfx: (name) => this.sfx.play(name),
@@ -88,7 +99,9 @@ export class Game {
     this.juice = new Juice(app.stage, this.settings); // le flash passe au-dessus du monde
 
     const ui = document.getElementById('ui')!;
-    this.hud = new Hud(ui);
+    this.hud = new Hud(ui, () => {
+      if (this.state === 'playing' || this.state === 'paused') this.togglePause();
+    });
     this.screens = new Screens(ui, this.settings, (key, value) => this.setSetting(key, value));
     this.muteBtn = document.createElement('button');
     this.muteBtn.className = 'mute-btn';
@@ -106,6 +119,17 @@ export class Game {
     window.addEventListener('keydown', unlock);
     window.addEventListener('blur', () => {
       if (this.state === 'playing') this.togglePause();
+    });
+    // Téléphone : changement d'application ou écran verrouillé.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state === 'playing') this.togglePause();
+    });
+
+    this.joystick = new Joystick(document.getElementById('game')!, ui);
+    this.input.setAnalog(() => this.joystick.vector());
+    this.setTouch(prefersTouch());
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' && !this.touch) this.setTouch(true);
     });
 
     this.showTitle();
@@ -132,6 +156,33 @@ export class Game {
       input.onPress('KeyB', () => this.state === 'playing' && this.world.debugBurst(100));
       input.onPress('KeyX', () => this.state === 'playing' && this.world.debugLevelUp());
       input.onPress('KeyK', () => this.state === 'playing' && this.world.debugBoss());
+    }
+  }
+
+  /** Mode tactile : textes et boutons adaptés (voir les classes only-touch / only-desktop). */
+  private setTouch(on: boolean): void {
+    this.touch = on;
+    document.body.classList.toggle('touch', on);
+  }
+
+  /**
+   * Téléphone peu fluide : on allège les particules, puis la résolution.
+   * Jamais sur ordinateur, et seulement pendant une partie (mesure représentative).
+   */
+  private adaptQuality(realDt: number): void {
+    const steps = CONFIG.touch.qualitySteps;
+    if (!this.touch || this.state !== 'playing' || this.quality >= steps.length - 1) return;
+    this.qualityTime += realDt;
+    this.qualityFrames++;
+    if (this.qualityTime < CONFIG.touch.sampleSeconds) return;
+    const fps = this.qualityFrames / this.qualityTime;
+    this.qualityTime = this.qualityFrames = 0;
+    if (fps >= CONFIG.touch.minFps) return;
+    this.quality++;
+    fxOptions.particles = steps[this.quality];
+    if (this.quality === steps.length - 1) {
+      const { width, height } = this.app.screen;
+      this.app.renderer.resize(width, height, 1);
     }
   }
 
@@ -348,11 +399,15 @@ export class Game {
     const timeScale = this.juice.update(realDt, width, height);
     const dt = Math.min(realDt, CONFIG.maxDelta) * timeScale;
 
+    // Taille du terrain visible, en unités du monde (plus grande si la caméra recule).
+    const viewZoom = this.zoom(width, height);
+    const viewW = width / viewZoom;
+    const viewH = height / viewZoom;
     if (dt > 0 && (this.state === 'playing' || this.state === 'dying' || this.state === 'gameover')) {
-      w.update(dt, width, height);
+      w.update(dt, viewW, viewH);
     } else if (this.state === 'title' || this.state === 'stats' || this.state === 'levelup') {
       // Les effets visuels continuent derrière les menus (feux d'artifice, bouquet final).
-      w.updateDecor(Math.min(realDt, CONFIG.maxDelta), width, height, this.state !== 'levelup');
+      w.updateDecor(Math.min(realDt, CONFIG.maxDelta), viewW, viewH, this.state !== 'levelup');
     }
     if (this.state === 'playing' && w.pendingLevelUps > 0) this.showLevelUp();
     if (this.state === 'dying') {
@@ -360,11 +415,19 @@ export class Game {
       if (this.deathTimer <= 0) this.showGameOver();
     }
 
+    // Le joystick ne sert que pendant la partie.
+    const canMove = this.state === 'playing';
+    if (this.joystick.enabled && !canMove) this.joystick.release();
+    this.joystick.enabled = canMove;
+    this.adaptQuality(realDt);
+
     // Caméra centrée sur le vaisseau, décalée par le tremblement.
     const p = w.player;
     const camX = p.x - this.juice.offsetX;
     const camY = p.y - this.juice.offsetY;
-    w.view.position.set(width / 2 - camX, height / 2 - camY);
+    const zoom = this.zoom(width, height);
+    w.view.scale.set(zoom);
+    w.view.position.set(width / 2 - camX * zoom, height / 2 - camY * zoom);
     this.background.update(camX, camY, width, height);
 
     const boss = w.enemies.boss;
@@ -377,6 +440,13 @@ export class Game {
     this.updateFps(realDt);
   }
 
+  /** Petit écran tactile : la caméra recule pour garder assez de terrain visible. Toujours 1 sur ordinateur. */
+  private zoom(width: number, height: number): number {
+    if (!this.touch) return 1;
+    const { referenceShortSide, minZoom } = CONFIG.touch;
+    return clamp(Math.min(width, height) / referenceShortSide, minZoom, 1);
+  }
+
   private updateFps(realDt: number): void {
     this.fpsAccum += realDt;
     this.fpsFrames++;
@@ -385,7 +455,8 @@ export class Game {
       this.fpsAccum = this.fpsFrames = 0;
       const w = this.world;
       this.hud.setDebug(
-        `${fps} FPS · ${w.enemies.count} ennemis · ${w.gems.count} gemmes · ${w.particles.count} particules`,
+        `${fps} FPS · ${w.enemies.count} ennemis · ${w.gems.count} gemmes · ${w.particles.count} particules` +
+          (this.touch ? ` · qualité ${Math.round(fxOptions.particles * 100)} %` : ''),
       );
     }
   }

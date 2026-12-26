@@ -2,8 +2,11 @@ import { CONFIG } from '../config';
 import { rand } from '../core/math';
 import type { Particles } from './Particles';
 
-/** Intensité des flashs blancs (réduite par l'option « Réduire les flashs »). */
-export const fxOptions = { flash: 1 };
+/**
+ * flash : intensité des flashs blancs (réduite par l'option « Réduire les flashs »).
+ * particles : part des particules gardées (baissée automatiquement sur un téléphone peu fluide).
+ */
+export const fxOptions = { flash: 1, particles: 1 };
 
 /** Explosion néon : flash, onde de choc, étincelles et braises. `scale` agrandit le tout. */
 export function explode(p: Particles, x: number, y: number, color: number, scale = 1): void {
